@@ -76,16 +76,19 @@ optional MCP server は database path を次の優先順位で解決します。
 
 1. `--database <path>`
 2. `NGR_DATABASE`
-3. `~/.ngrdb/knowledge.db`
+3. `~/.ngr/config.json` の `database`
+4. `~/.ngr/db/knowledge.db`
+
+明示 path と環境変数では `~` を展開し、設定ファイルの相対 path は `~/.ngr` を基準に解決します。旧 `~/.ngrdb/knowledge.db` が存在して未移行の場合、既定 path への解決は拒否されます。全 NGR client と旧トレイを停止してから `python -m neuron_graph_rag_mcp --migrate-home --confirm-stopped` を実行してください。詳細は [shared home 仕様](docs/specifications/shared-home.md) を参照してください。
 
 したがって、同じ端末・同じユーザーで動く複数の AI client は、client 固有 directory ではなく user-owned な既定 database を共有できます。明示 path は従来どおり利用でき、core library の `NeuronGraphRAG()` と `SQLiteStore()` は引き続き `:memory:` が既定です。file-backed database は WAL と 5 秒の bounded busy timeout を使い、local process 間の read/write contention を SQLite transaction で直列化します。network drive、cloud sync、remote deployment はこの保証範囲に含みません。
 
-既存 database は自動移動しません。source、destination、backup を明示し、既存 output を上書きしない一回性 migration を実行します。
+別の場所にある既存 database は自動移動しません。旧 `~/.ngrdb` の移行には上記の `--migrate-home` を使います。それ以外の source は、destination と backup を明示し、既存 output を上書きしない一回性 migration でコピーできます。
 
 ```powershell
 python tools/migrate_database.py `
   --source C:\path\to\existing\knowledge.db `
-  --destination ~/.ngrdb/knowledge.db `
+  --destination ~/.ngr/db/knowledge.db `
   --backup C:\path\to\backups\knowledge.before-shared-home.db
 ```
 
@@ -217,7 +220,7 @@ rag = NeuronGraphRAG("knowledge.db", dense_encoder=my_encoder)
 
 ## Optional MCP interface
 
-local SQLite database を MCP 対応 AI へ stdio で接続する optional adapter を利用できます。MCP SDK は core の必須依存に含まれません。
+local SQLite database を MCP 対応 AI へ接続する optional adapter は、直接 stdio、共有ローカル Streamable HTTP、共有サービスに中継する `--shared` stdio を提供します。MCP SDK は core の必須依存に含まれません。
 
 ```bash
 pip install -e '.[mcp]'
@@ -226,7 +229,7 @@ neuron-graph-rag-mcp --database /absolute/path/to/knowledge.db
 
 同じ adapter は SQLite 正本の判断を読む専用 tool `search_judgments`、`get_judgment`、`traverse_judgments` も公開します。これらは通常 `search` と異なり retrieval trace、activation、feedback を保存せず、read-only です。例えば `search_judgments` の `repository` には `liplus-language` や `neuron-graph-rag` の namespace を指定でき、archived judgment は `include_archived=true` を明示した時だけ検索・探索対象に入ります。接続先は workspace 固有 path を commit せず、上記の `/absolute/path/to/knowledge.db` を各 client の絶対 path へ置き換えます。
 
-この接続例は local stdio の実装済み範囲だけを示します。Wiki 自動生成、共有フォルダ同期、remote / on-prem 配置は含みません。
+上の例は直接 stdio です。`neuron-graph-rag-mcp --http` は既定で `http://127.0.0.1:8765/mcp/` に bind し、32 文字以上の非公開 base64url token を環境変数 `NGR_MCP_HTTP_BEARER_TOKEN` に要求します。HTTP client は `Authorization: Bearer <token>` を送ります。`--shared` は同じ token を使って共有 HTTP サービスへ stdio を中継します。token の管理は利用者の責任です。詳細は [共有ローカル MCP 仕様](docs/specifications/shared-local-mcp.md) を参照してください。Wiki 自動生成、共有フォルダ同期、remote / on-prem 配置は含みません。
 
 To opt one local stdio server into the evaluated stabilization settings, pass both feedback options explicitly:
 
@@ -268,7 +271,7 @@ neuron-graph-rag-mcp \
 
 利用順序は `search` で得た `trace_id` と候補を保持し、実際の判断過程に合わせて `selected` → `validated` → `used` を `record_source_use` へ送ります。既定 policy では新規 `used` が credited edge の独立 evidence を記録し、設定 quorum 到達時に bounded reinforcement を発火します。confirmed-only candidate 有効時は `used` まで weight を変更せず、後から `record_outcome` へ送った独立 `confirmed` だけが初回 multiplier `1.0`、後続 geometric decay で保存済み relation path を強化します。`corrected`、`rolled_back`、`superseded` は既定 policy と confirmed-only policy のどちらでも weight を変更しません。
 
-三つの tool の schema、model-facing description、trace retention、failure code の正本は [docs/optional-mcp-interface.md](docs/optional-mcp-interface.md) です。実装範囲は local stdio に限り、HTTP、認証、認可、remote deployment は含みません。
+三つの tool の schema、model-facing description、trace retention、failure code の正本は [docs/optional-mcp-interface.md](docs/optional-mcp-interface.md) です。HTTP の loopback と Bearer 認証の範囲は [共有ローカル MCP 仕様](docs/specifications/shared-local-mcp.md) を参照してください。remote deployment は含みません。
 
 ## Independent retrieval channels
 
