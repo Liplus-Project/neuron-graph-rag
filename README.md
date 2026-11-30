@@ -79,7 +79,7 @@ optional MCP server は database path を次の優先順位で解決します。
 3. `~/.ngr/config.json` の `database`
 4. `~/.ngr/db/knowledge.db`
 
-明示 path と環境変数では `~` を展開し、設定ファイルの相対 path は `~/.ngr` を基準に解決します。旧 `~/.ngrdb/knowledge.db` が存在して未移行の場合、既定 path への解決は拒否されます。全 NGR client と旧トレイを停止してから `neuron-graph-rag-mcp --migrate-home --confirm-stopped` を実行してください。詳細は [shared home 仕様](docs/specifications/shared-home.md) を参照してください。
+明示 path と環境変数では `~` を展開し、設定ファイルの相対 path は `~/.ngr` を基準に解決します。旧 `~/.ngrdb/knowledge.db` が存在して未移行の場合、既定 path への解決は拒否されます。全 NGR client と旧トレイを停止してから `python -m neuron_graph_rag_mcp --migrate-home --confirm-stopped` を実行してください。詳細は [shared home 仕様](docs/specifications/shared-home.md) を参照してください。
 
 したがって、同じ端末・同じユーザーで動く複数の AI client は、client 固有 directory ではなく user-owned な既定 database を共有できます。明示 path は従来どおり利用でき、core library の `NeuronGraphRAG()` と `SQLiteStore()` は引き続き `:memory:` が既定です。file-backed database は WAL と 5 秒の bounded busy timeout を使い、local process 間の read/write contention を SQLite transaction で直列化します。network drive、cloud sync、remote deployment はこの保証範囲に含みません。
 
