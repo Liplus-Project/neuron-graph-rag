@@ -231,6 +231,8 @@ neuron-graph-rag-mcp --database /absolute/path/to/knowledge.db
 
 上の例は直接 stdio です。`neuron-graph-rag-mcp --http` は既定で `http://127.0.0.1:8765/mcp/` に bind し、32 文字以上の非公開 base64url token を環境変数 `NGR_MCP_HTTP_BEARER_TOKEN` に要求します。HTTP client は `Authorization: Bearer <token>` を送ります。`--shared` は同じ token を使って共有 HTTP サービスへ stdio を中継します。token の管理は利用者の責任です。詳細は [共有ローカル MCP 仕様](docs/specifications/shared-local-mcp.md) を参照してください。Wiki 自動生成、共有フォルダ同期、remote / on-prem 配置は含みません。
 
+[共有ローカル MCP の要求仕様](docs/requirements/shared-local-mcp.md)で、動作の合格条件と確認方法を参照できます。
+
 To opt one local stdio server into the evaluated stabilization settings, pass both feedback options explicitly:
 
 ```bash
