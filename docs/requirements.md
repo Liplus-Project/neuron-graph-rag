@@ -105,6 +105,8 @@
 
 96. MCP `search_judgments` と `traverse_judgments` の既定応答は、`provenance.page_body` が `rationale` と同一のときだけ `provenance` から `page_body` を省き、同じ本文を二重に返さない。それ以外の field と値は既定応答から落とさない。`get_judgment` は保存された provenance をそのまま返す。両 tool は `include_body`（既定 `true`）を受け、`false` のときは各 judgment を `judgment_id`、`statement`、`lifecycle`、`relations` だけで返す（`search_judgments` は `score` と `explanation` を保つ）。本文なし応答は既定にしない。tool 説明は、本文なし応答を見直し候補を挙げる用途とし、「ずれなし」「該当なし」と結論する前と判定する前に `get_judgment` で本文を読むことを示す。core library の `search_judgments` / `traverse_judgments` の戻り値は変更しない。
 
+97. 同じ PC の AI セッションが共有するチケット型ナレッジベースを同じ SQLite に持ち、番号・版・条件付き更新・目録一覧・一件の表示・種類付きのつながりを MCP から使える。要求、合格条件、確認方法は[共有チケット型ナレッジベースの要求仕様](https://github.com/Liplus-Project/neuron-graph-rag/blob/main/docs/requirements/shared-ticket-knowledge-base.md)が定める。
+
 ## 4. Constraints
 
 - GNN 学習、自動正誤判定、分散実行、GitHub 専用 UI は対象外とする。

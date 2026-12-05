@@ -69,6 +69,66 @@ JUDGMENT_RELATION_TYPE_SEED_PROVENANCE = json.dumps(
 )
 JUDGMENT_RELATION_TYPE_SEED_TIMESTAMP = "2026-08-24T00:00:00.000000Z"
 
+# Shared ticket knowledge base. AUTOINCREMENT keeps a ticket number from ever being
+# handed out twice; revisions are append-only and guarded by triggers.
+TICKET_SCHEMA = """
+CREATE TABLE IF NOT EXISTS tickets (
+    ticket_number INTEGER PRIMARY KEY AUTOINCREMENT,
+    current_revision INTEGER NOT NULL CHECK(current_revision >= 1),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('open', 'closed')),
+    review_by TEXT,
+    owner TEXT,
+    repository TEXT,
+    github_links_json TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ticket_revisions (
+    ticket_number INTEGER NOT NULL REFERENCES tickets(ticket_number) ON DELETE RESTRICT,
+    revision INTEGER NOT NULL CHECK(revision >= 1),
+    title TEXT NOT NULL,
+    body TEXT NOT NULL,
+    state TEXT NOT NULL CHECK(state IN ('open', 'closed')),
+    review_by TEXT,
+    owner TEXT,
+    repository TEXT,
+    github_links_json TEXT NOT NULL,
+    links_json TEXT NOT NULL,
+    writer TEXT NOT NULL,
+    reason TEXT,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (ticket_number, revision)
+);
+
+CREATE TABLE IF NOT EXISTS ticket_links (
+    source_number INTEGER NOT NULL REFERENCES tickets(ticket_number) ON DELETE RESTRICT,
+    target_number INTEGER NOT NULL REFERENCES tickets(ticket_number) ON DELETE RESTRICT,
+    link_type TEXT NOT NULL CHECK(link_type IN (
+        'depends_on', 'supersedes', 'failed_approach', 'previously_solved', 'similar'
+    )),
+    PRIMARY KEY (source_number, target_number, link_type),
+    CHECK(source_number <> target_number)
+);
+
+CREATE INDEX IF NOT EXISTS ticket_links_by_target
+    ON ticket_links(target_number, link_type, source_number);
+
+CREATE TRIGGER IF NOT EXISTS ticket_revisions_no_update
+BEFORE UPDATE ON ticket_revisions
+BEGIN
+    SELECT RAISE(ABORT, 'ticket revisions are append-only');
+END;
+
+CREATE TRIGGER IF NOT EXISTS ticket_revisions_no_delete
+BEFORE DELETE ON ticket_revisions
+BEGIN
+    SELECT RAISE(ABORT, 'ticket revisions are append-only');
+END;
+"""
+
 
 class SQLiteStore:
     def __init__(self, path: str | Path = ":memory:") -> None:
@@ -405,6 +465,7 @@ class SQLiteStore:
                 CHECK(source_id <> target_id)
             );
             """
+            + TICKET_SCHEMA
         )
         self._allow_shared_successor()
         self._add_node_usage_columns()

@@ -42,24 +42,26 @@
 - **R-4** 更新は読んだ版番号を必須とする。版番号が現在と一致しなければ何も書かず、現在の版番号と担当を添えた stale エラーを返す。担当は担当の取得・解放の操作でだけ変わり、通常の更新では変わらない。取得は担当が空か自分自身のときだけ成功し、別のセッションが担当していれば版番号が一致していても何も書かず、現在の版番号と担当を添えた claimed エラーを返す。解放は現在の担当自身だけができる。同じ版番号から二つのセッションが同時に担当を取ろうとしても成功は一つだけで、負けた側が最新版を読み直してその版番号で取り直しても claimed エラーになる。版の追加に失敗したときは最新版も担当も変わらず、版番号は進まない。存在しない番号は not found エラーにする。
 - **R-5** 状態は `open` / `closed` 以外を拒否する。`closed` から `open` への更新もできる。
 - **R-6** 見直し日は `YYYY-MM-DD` の暦日。一覧の「期限が来たもの」は、見直し日を持ち、その日付が指定日以前のチケットを指す。指定日を省略したときはサービスのローカル日付を使う。見直し日を過ぎても版は増えない。
-- **R-7** 目録の各行は番号・題・状態・見直し日・担当だけを持つ。1ページは最大20件で、そのページより後に残る該当件数と、次のページの指定を返す。絞り込みは状態（`open` / `closed` / すべて）、「期限が来たもの」、「担当」、「リポジトリ」で、組み合わせると AND になる。状態を指定しなければ `open` だけを返し、`closed` のチケットは `closed` またはすべてを明示したときだけ現れる。並び順は「新しい順」（番号の降順）、「更新順」（最終更新時刻の新しい順、同時刻は番号の降順）、「期限順」（見直し日の昇順、日付なしは後ろ、同日は番号の昇順）、「関連度順」（指定した語と題・本文の一致による順、同点は番号の昇順、一致しないものは含めない）。関連度順は語なしでは拒否する。不正な絞り込みや並び順は拒否する。
+- **R-7** 目録の各行は番号・題・状態・見直し日・担当だけを持つ。1ページは最大20件で、そのページより後に残る該当件数と、次のページの指定を返す。絞り込みは状態（`open` / `closed` / すべて）、「期限が来たもの」、「担当」、「リポジトリ」で、組み合わせると AND になる。状態を指定しなければ `open` だけを返し、`closed` のチケットは `closed` またはすべてを明示したときだけ現れる。並び順は「新しい順」（番号の降順）、「更新順」（最終更新時刻の新しい順、同時刻は番号の降順）、「期限順」（見直し日の昇順、日付なしは後ろ、同日は番号の昇順）、「関連度順」（指定した語と題・本文の一致による順、同点は番号の昇順、一致しないものは含めない）。関連度順は語なしでは拒否し、語は関連度順でだけ受け付ける。不正な絞り込みや並び順は拒否する。
 - **R-8** 開いたチケットは最新版（または指定した版）の全項目と本文、そのチケットから出るつながりと入ってくるつながり、版の履歴（版番号・時刻・書き手・変更理由。本文は含まない）を返す。存在しない番号や版は not found エラーにする。
 - **R-9** つながりは出元のチケットの版に含め、更新で置き換える。種類は `depends_on`、`supersedes`、`failed_approach`、`previously_solved`、`similar` の五つで、それ以外、存在しない番号、自分自身へのつながりは拒否する。たどる操作は起点の番号、種類、向き（出る / 入る / 両方）、1以上の有限の hop 数を受け、循環しても止まる。結果は各チケットの目録の行と、起点からの経路（例: `NGR-57 depends_on NGR-42`）を返し、本文を含めない。
 - **R-10** stdio、手動 HTTP、`--shared` のいずれでも同じ tool として公開する。一覧・表示・探索の tool は read-only で、成功時も失敗時もデータベースを変更しない。書き込み tool は未知の項目を拒否する。チケットを作成・更新しても既存の `search` と判断 tool の結果は変わらず、node expiry はチケットを削除しない。
 
 ## 確認方法
 
-- **R-1** 未。作成時の採番・既定値・入力拒否を単体テストで確認する。
-- **R-2** 未。閉じた後の作成で番号が再利用されないこと、採番途中の失敗で何も残らないことを単体テストで確認する。
-- **R-3** 未。更新後に過去の版が変わらず読めることを単体テストで確認する。
-- **R-4** 未。同じ版番号からの二つの更新のうち一つだけが成功すること、負けた側が最新版で取り直しても担当を取れないこと、別の担当がいるときの取得の拒否、履歴の書き込み失敗で最新版が進まないことを、二つの接続を使うテストで確認する。
-- **R-5** 未。状態の値の拒否と再オープンを単体テストで確認する。
-- **R-6** 未。指定日・省略時の期限絞り込みと、日付経過で版が増えないことを単体テストで確認する。
-- **R-7** 未。21件以上での20件区切り・残り件数・絞り込みの組み合わせ・既定で `closed` が現れないこと・目録の担当・四つの並び順を単体テストで確認する。
-- **R-8** 未。最新版と過去の版、履歴の内容を単体テストで確認する。
-- **R-9** 未。つながりの拒否条件、循環を含む探索、経路の内容を単体テストで確認する。
-- **R-10** 未。MCP の tool 一覧と read-only 性、既存 `search`・判断 tool・node expiry への非干渉を MCP テストで確認する。全体の合格条件は、別のセッションが実際に新しいチケットを拾って使えるかを運用で観測する。
+- **R-1** [`CreateAndNumberTest`](../../tests/test_tickets.py) の `test_create_assigns_number_and_first_revision_defaults` と `test_invalid_input_is_rejected_without_writing` で採番・既定値・入力拒否を確認する。
+- **R-2** [`CreateAndNumberTest`](../../tests/test_tickets.py) の `test_numbers_are_never_reused_after_close_or_failed_create` で、閉じた後と作成失敗の後に番号が再利用されないこと、失敗で何も残らないことを確認する。
+- **R-3** [`RevisionTest`](../../tests/test_tickets.py) の `test_update_appends_revision_and_keeps_past_revisions` と `test_update_requires_a_change_and_never_changes_owner` で版の追加、過去の版の不変、通常の更新で担当が変わらないことを確認する。
+- **R-4** [`ConditionalUpdateTest`](../../tests/test_tickets.py) の `test_concurrent_claims_from_two_connections_let_exactly_one_win` で二つの接続からの同時取得のうち一つだけが成功し、負けた側が最新版で取り直しても claimed になることを確認する。`test_claim_fails_while_another_writer_owns_even_at_current_revision` で別の担当がいるときの取得と担当以外の解放の拒否、`test_stale_update_writes_nothing_and_reports_current_state` で stale と not found、`test_history_failure_leaves_latest_revision_unchanged` で履歴の書き込み失敗時に最新版が進まないことを確認する。MCP の error は [`TicketMCPTest`](../../tests/test_mcp_adapter.py) の `test_claim_conflict_and_stale_errors_carry_current_state` で確認する。
+- **R-5** [`StateAndReviewDateTest`](../../tests/test_tickets.py) の `test_state_is_binary_and_reopenable` で状態の値の拒否と再オープンを確認する。
+- **R-6** [`StateAndReviewDateTest`](../../tests/test_tickets.py) の `test_due_filter_uses_given_date_or_today_and_never_writes` で指定日・省略時の期限絞り込みと、一覧で版が増えないことを確認する。
+- **R-7** [`ListTest`](../../tests/test_tickets.py) の `test_pages_of_twenty_with_remaining_count` で20件区切り・残り件数・目録の項目、`test_default_lists_only_open_and_filters_combine` で既定で `closed` が現れないことと絞り込みの組み合わせ、`test_sort_orders` で四つの並び順を確認する。
+- **R-8** [`OpenTicketTest`](../../tests/test_tickets.py) の `test_open_returns_body_links_and_history_and_past_revisions` で最新版と過去の版、履歴、入ってくるつながり、not found を確認する。
+- **R-9** [`LinkTest`](../../tests/test_tickets.py) の `test_link_rules_and_cycle_safe_traversal` でつながりの拒否条件、循環を含む探索、経路、向きと種類の絞り込みを確認する。
+- **R-10** [`IsolationTest`](../../tests/test_tickets.py) の `test_tickets_do_not_change_search_or_node_expiry` で既存 `search` と node expiry への非干渉を、[`TicketMCPTest`](../../tests/test_mcp_adapter.py) の `test_read_tools_are_read_only_and_reject_unknown_fields` で tool の read-only 性と未知の項目の拒否を確認する。全体の合格条件は `test_one_seat_creates_and_another_lists_opens_and_updates_by_number` が同じ DB を開いた二つの adapter で確認する。別のセッションが実際に新しいチケットを拾って使えるかの運用での観測は未実施。
 
 ## 実現
 
-未実装。
+- [チケットの domain API](../../src/neuron_graph_rag/tickets.py)
+- [チケットの表定義](../../src/neuron_graph_rag/storage.py)
+- [MCP tool 契約と処理](../../src/neuron_graph_rag_mcp/server.py)

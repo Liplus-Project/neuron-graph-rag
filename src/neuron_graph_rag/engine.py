@@ -29,6 +29,7 @@ from .models import (
 from .precision_control import PrecisionControl, apply_precision_control
 from .retrieval import BM25Retriever, DenseEncoder, DenseRetriever, normalize_scores
 from .storage import SQLiteStore
+from .tickets import TicketBoard
 
 
 @dataclass(frozen=True, slots=True)
@@ -152,6 +153,7 @@ class NeuronGraphRAG:
             use_dense_retrieval=self.config.use_dense_retrieval,
         )
         self.relation_types = self.judgments.relation_types
+        self.tickets = TicketBoard(self.store)
 
     def close(self) -> None:
         self.store.close()

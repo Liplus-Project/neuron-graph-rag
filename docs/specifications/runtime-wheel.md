@@ -21,3 +21,5 @@
 配布 module の理由、除外範囲、実測値、利用手順は[通常 wheel と checkout 実験コードの境界](../guides/runtime-wheel-boundary.md)を参照する。
 
 Issue #290 の中央設定・ホーム移行は配布 runtime として `user_config` と `home_migration` を allowlist に含める。optional MCP の `native_registration` も wheel に収録し、checkout 外の import と移行 CLI の help で検証する。
+
+共有チケット型ナレッジベースの `tickets` は既存 MCP adapter から使う配布 runtime として allowlist に含める。

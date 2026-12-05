@@ -19,7 +19,7 @@ RUNTIME_MODULES = {
     "cpu_shortlist_retrieval", "cuda_shortlist_retrieval", "d1_fixture", "database_home", "dynamics",
     "engine", "evaluation", "evidence_feedback", "exclusion_intent",
     "feedback", "judgments", "home_migration", "models", "ontology", "precision_control",
-    "retrieval", "sample", "semantic_retrieval", "storage", "user_config",
+    "retrieval", "sample", "semantic_retrieval", "storage", "tickets", "user_config",
 }
 
 

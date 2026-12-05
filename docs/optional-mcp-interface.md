@@ -81,7 +81,7 @@ MCP の初期化時に、Neuron Graph RAG を同じ PC の AI セッション間
 
 `--shared` の stdio プロキシは、共有 HTTP サービスの初期化応答に含まれる案内をクライアントに中継する。
 
-既存共通 tool 名は `search`、`record_source_use`、`record_outcome`、`write_judgment`、`search_judgments`、`get_judgment`、`traverse_judgments`、`read_relation_type_registry`、`write_relation_type_registry` とする。HTTP では CUDA 用の追加 tool がある。すべての input と成功 output は JSON Schema で宣言し、未知 field を受け付けない。
+既存共通 tool 名は `search`、`record_source_use`、`record_outcome`、`write_judgment`、`search_judgments`、`get_judgment`、`traverse_judgments`、`read_relation_type_registry`、`write_relation_type_registry`、`write_ticket`、`list_tickets`、`get_ticket`、`traverse_tickets` とする。HTTP では CUDA 用の追加 tool がある。すべての input と成功 output は JSON Schema で宣言し、未知 field を受け付けない。
 
 成功時は MCP envelope の `resultType` を `complete` とし、機械処理用の `structuredContent` と、その同じ JSON を直列化した `TextContent` を返す。これは [MCP 2026-07-28 tools specification](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) の tool result、structured content、後方互換性の指針に合わせる。
 
@@ -114,6 +114,10 @@ tool の意味をこの文書だけに閉じ込めない。MCP client が `tools
 | `traverse_judgments` | `true` | `false` | `true` | `false` |
 | `read_relation_type_registry` | `true` | `false` | `true` | `false` |
 | `write_relation_type_registry` | `false` | `false` | `false` | `false` |
+| `write_ticket` | `false` | `false` | `false` | `false` |
+| `list_tickets` | `true` | `false` | `true` | `false` |
+| `get_ticket` | `true` | `false` | `true` | `false` |
+| `traverse_tickets` | `true` | `false` | `true` | `false` |
 
 `search` は edge を強化しないが、retrieval trace と動的 activation を保存するため read-only ではない。annotation は表示上の hint であり、認証・認可の代替ではない。
 
@@ -122,6 +126,8 @@ judgment 専用三 tool は通常 `search` の feedback loop から分離され�
 `search_judgments` と `traverse_judgments` の既定応答は、`provenance.page_body` が `rationale` と同一の judgment について `provenance` から `page_body` を省く。本文は `rationale` に一度だけ残り、それ以外の field と値は変えない。`get_judgment` は保存された provenance をそのまま返す。両 tool は `include_body`（既定 `true`）を受け、`false` では各 judgment を `judgment_id`、`statement`、`lifecycle`、`relations` だけにする。`search_judgments` の結果は `score` と `explanation` を保つ。本文なし応答は見直し候補を挙げる用途に限る。要約が本文の現状とずれていても本文なし応答からは分からないため、「ずれなし」「該当なし」と結論する前と、判定する前には `get_judgment` で本文を読む。tool 説明にも同じ用途を書く。
 
 relation type registry の二 tool も通常の retrieval / feedback loop から分離する。`read_relation_type_registry` は `list`、`get`、`validate` を提供し、成功・失敗とも persistent table を変更しない。`validate` は active type に warning なし、未知 type に `unknown_relation_type`、deprecated type に `deprecated_relation_type` を返す。`write_relation_type_registry` は definition、namespace、provenance、lifecycle と `expected_revision` を atomic domain API へ渡し、stale update を既存 error envelope の `invalid_argument` として fail closed にする。warning は advisory-only で relation assertion を拒否しない。
+
+共有チケットの四 tool も通常の retrieval / feedback loop と judgment から分離する。要求と合格条件は[共有チケット型ナレッジベースの要求仕様](https://github.com/Liplus-Project/neuron-graph-rag/blob/main/docs/requirements/shared-ticket-knowledge-base.md)が定める。チケットの失敗は既存 error envelope に `details`（`ticket_id`、`current_revision`、`owner`）を添えて返し、code は `ticket_not_found`、`stale_revision`（`retryable=true`）、`ticket_claimed`、`not_owner`、`invalid_argument` とする。
 
 judgment relation output は既存 `target_id` と `relation_type` に加え、適用時の `relation_type_revision`（未知 type は `null`）と常に `explicit` の `assertion_kind` を返す。judgment output の `advisory_warnings` と registry tool output は `code`、`message`、`relation_type`、`relation_type_revision`、`lifecycle` だけを持ち、未知 field を許可しない。v0 は inferred assertion を返さず、canonical relation table に保存しない。
 

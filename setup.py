@@ -32,6 +32,7 @@ RUNTIME_MODULES = frozenset(
         "sample",
         "semantic_retrieval",
         "storage",
+        "tickets",
         "user_config",
     }
 )

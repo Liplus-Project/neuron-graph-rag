@@ -27,6 +27,7 @@ from neuron_graph_rag.config_provenance import (
     search_with_surface,
 )
 from neuron_graph_rag.evidence_feedback import EngineConfig, NeuronGraphRAG
+from neuron_graph_rag.tickets import LINK_TYPES, PAGE_SIZE, TicketError
 
 from .package_version import application_version
 
@@ -289,6 +290,185 @@ RELATION_TYPE_REGISTRY_WRITE_INPUT = _object(
         "contract_version", "relation_type", "definition", "namespace",
         "provenance", "expected_revision",
     ],
+)
+
+_TICKET_ID_SCHEMA = {"type": "string", "pattern": "^NGR-[1-9][0-9]{0,17}$"}
+_NULLABLE_STRING = {"type": ["string", "null"]}
+_TICKET_LINK = _object(
+    {"link_type": {"type": "string", "enum": list(LINK_TYPES)}, "target_id": _TICKET_ID_SCHEMA},
+    ["link_type", "target_id"],
+)
+_GITHUB_LINKS = {"type": "array", "maxItems": 50, "items": {"type": "string"}}
+TICKET_CATALOGUE_OUTPUT = _object(
+    {
+        "ticket_id": {"type": "string"},
+        "title": {"type": "string"},
+        "state": {"type": "string", "enum": ["open", "closed"]},
+        "review_by": _NULLABLE_STRING,
+        "owner": _NULLABLE_STRING,
+    },
+    ["ticket_id", "title", "state", "review_by", "owner"],
+)
+TICKET_OUTPUT = _object(
+    {
+        "ticket_id": {"type": "string"},
+        "revision": {"type": "integer", "minimum": 1},
+        "current_revision": {"type": "integer", "minimum": 1},
+        "title": {"type": "string"},
+        "body": {"type": "string"},
+        "state": {"type": "string", "enum": ["open", "closed"]},
+        "review_by": _NULLABLE_STRING,
+        "owner": _NULLABLE_STRING,
+        "repository": _NULLABLE_STRING,
+        "github_links": {"type": "array", "items": {"type": "string"}},
+        "links": {"type": "array", "items": _TICKET_LINK},
+        "incoming_links": {"type": "array", "items": _object(
+            {"link_type": {"type": "string"}, "source_id": {"type": "string"}},
+            ["link_type", "source_id"],
+        )},
+        "writer": {"type": "string"},
+        "reason": _NULLABLE_STRING,
+        "revision_created_at": {"type": "string"},
+        "created_at": {"type": "string"},
+        "updated_at": {"type": "string"},
+        "history": {"type": "array", "items": _object(
+            {
+                "revision": {"type": "integer", "minimum": 1},
+                "created_at": {"type": "string"},
+                "writer": {"type": "string"},
+                "reason": _NULLABLE_STRING,
+            },
+            ["revision", "created_at", "writer", "reason"],
+        )},
+    },
+    [
+        "ticket_id", "revision", "current_revision", "title", "body", "state", "review_by",
+        "owner", "repository", "github_links", "links", "incoming_links", "writer", "reason",
+        "revision_created_at", "created_at", "updated_at", "history",
+    ],
+)
+TICKET_WRITE_INPUT = _object(
+    {
+        "contract_version": {"type": "string", "const": CONTRACT_VERSION},
+        "action": {"type": "string", "enum": ["create", "update", "claim", "release"]},
+        "writer": {"type": "string", "minLength": 1, "maxLength": 128},
+        "ticket_id": _TICKET_ID_SCHEMA,
+        "expected_revision": {"type": "integer", "minimum": 1},
+        "title": {"type": "string", "minLength": 1, "maxLength": 300},
+        "body": {"type": "string", "minLength": 1},
+        "state": {"type": "string", "enum": ["open", "closed"]},
+        "review_by": {"type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+        "owner": {"type": "string", "minLength": 1, "maxLength": 128},
+        "repository": {"type": ["string", "null"]},
+        "github_links": _GITHUB_LINKS,
+        "links": {"type": "array", "maxItems": 100, "items": _TICKET_LINK},
+        "reason": {"type": "string", "minLength": 1, "maxLength": 2000},
+    },
+    ["contract_version", "action", "writer"],
+)
+TICKET_WRITE_OUTPUT = _object(
+    {
+        "contract_version": {"type": "string", "const": CONTRACT_VERSION},
+        "action": {"type": "string"},
+        "ticket": TICKET_OUTPUT,
+    },
+    ["contract_version", "action", "ticket"],
+)
+TICKET_LIST_INPUT = _object(
+    {
+        "contract_version": {"type": "string", "const": CONTRACT_VERSION},
+        "state": {"type": "string", "enum": ["open", "closed", "all"], "default": "open"},
+        "due": {"type": "boolean", "default": False},
+        "as_of": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
+        "owner": {"type": "string", "minLength": 1, "maxLength": 128},
+        "repository": {"type": "string", "minLength": 1, "maxLength": 201},
+        "sort": {
+            "type": "string", "enum": ["newest", "updated", "review_by", "relevance"],
+            "default": "newest",
+        },
+        "query": {"type": "string", "minLength": 1, "maxLength": 8192},
+        "page": {"type": "integer", "minimum": 1, "default": 1},
+    },
+    ["contract_version"],
+)
+TICKET_LIST_OUTPUT = _object(
+    {
+        "contract_version": {"type": "string", "const": CONTRACT_VERSION},
+        "tickets": {"type": "array", "maxItems": PAGE_SIZE, "items": TICKET_CATALOGUE_OUTPUT},
+        "page": {"type": "integer", "minimum": 1},
+        "page_size": {"type": "integer", "const": PAGE_SIZE},
+        "remaining": {"type": "integer", "minimum": 0},
+        "next_page": {"type": ["integer", "null"], "minimum": 2},
+    },
+    ["contract_version", "tickets", "page", "page_size", "remaining", "next_page"],
+)
+TICKET_GET_INPUT = _object(
+    {
+        "contract_version": {"type": "string", "const": CONTRACT_VERSION},
+        "ticket_id": _TICKET_ID_SCHEMA,
+        "revision": {"type": "integer", "minimum": 1},
+    },
+    ["contract_version", "ticket_id"],
+)
+TICKET_GET_OUTPUT = _object(
+    {
+        "contract_version": {"type": "string", "const": CONTRACT_VERSION},
+        "ticket": TICKET_OUTPUT,
+    },
+    ["contract_version", "ticket"],
+)
+TICKET_TRAVERSE_INPUT = _object(
+    {
+        "contract_version": {"type": "string", "const": CONTRACT_VERSION},
+        "ticket_id": _TICKET_ID_SCHEMA,
+        "direction": {
+            "type": "string", "enum": ["outgoing", "incoming", "both"], "default": "outgoing",
+        },
+        "link_type": {"type": "string", "enum": list(LINK_TYPES)},
+        "max_hops": {"type": "integer", "minimum": 1, "maximum": 32, "default": 1},
+    },
+    ["contract_version", "ticket_id"],
+)
+TICKET_TRAVERSE_OUTPUT = _object(
+    {
+        "contract_version": {"type": "string", "const": CONTRACT_VERSION},
+        "ticket_id": {"type": "string"},
+        "results": {"type": "array", "items": _object(
+            {
+                **TICKET_CATALOGUE_OUTPUT["properties"],
+                "hops": {"type": "integer", "minimum": 1},
+                "path": {"type": "array", "items": {"type": "string"}},
+            },
+            [*TICKET_CATALOGUE_OUTPUT["required"], "hops", "path"],
+        )},
+    },
+    ["contract_version", "ticket_id", "results"],
+)
+TICKET_WRITE_DESCRIPTION = (
+    "Create, update, claim, or release a shared ticket (NGR-<n>) that every AI session on "
+    "this PC can read. One ticket holds one topic; body is its current conclusion. Numbers "
+    "are never reused. update, claim, and release require expected_revision from your last "
+    "read and append a new revision; a stale revision fails with stale_revision and writes "
+    "nothing. update never changes owner. claim fails with ticket_claimed while another "
+    "writer owns the ticket, even at the current revision; only the owner can release. "
+    "writer is your self-reported session name."
+)
+TICKET_LIST_DESCRIPTION = (
+    "List shared tickets as a catalogue (ticket_id, title, state, review_by, owner) without "
+    "bodies, 20 per page, with the remaining count and next_page. Only open tickets are "
+    "listed unless state is closed or all. due=true keeps tickets whose review_by is on or "
+    "before as_of (default: today). Sort by newest, updated, review_by, or relevance "
+    "(relevance requires query). Read-only. Open one ticket with get_ticket to read its body."
+)
+TICKET_GET_DESCRIPTION = (
+    "Open one shared ticket by ticket_id with its full body, links, incoming links, and "
+    "revision history. Pass revision to read a past revision (NGR-42@3 is ticket_id NGR-42, "
+    "revision 3). Read-only."
+)
+TICKET_TRAVERSE_DESCRIPTION = (
+    "Follow typed links between shared tickets (depends_on, supersedes, failed_approach, "
+    "previously_solved, similar) from one ticket for a bounded number of hops. Returns "
+    "catalogue rows with the path that reached each ticket, without bodies. Read-only."
 )
 
 CUDA_CACHE_INPUT = _object({"contract_version": {"type": "string", "const": CONTRACT_VERSION}}, ["contract_version"])
@@ -786,6 +966,34 @@ TOOLS = (
         output_schema=RELATION_TYPE_REGISTRY_WRITE_OUTPUT,
         annotations=_annotations(idempotent=False),
     ),
+    types.Tool(
+        name="write_ticket",
+        description=TICKET_WRITE_DESCRIPTION,
+        input_schema=TICKET_WRITE_INPUT,
+        output_schema=TICKET_WRITE_OUTPUT,
+        annotations=_annotations(idempotent=False),
+    ),
+    types.Tool(
+        name="list_tickets",
+        description=TICKET_LIST_DESCRIPTION,
+        input_schema=TICKET_LIST_INPUT,
+        output_schema=TICKET_LIST_OUTPUT,
+        annotations=_annotations(idempotent=True, read_only=True),
+    ),
+    types.Tool(
+        name="get_ticket",
+        description=TICKET_GET_DESCRIPTION,
+        input_schema=TICKET_GET_INPUT,
+        output_schema=TICKET_GET_OUTPUT,
+        annotations=_annotations(idempotent=True, read_only=True),
+    ),
+    types.Tool(
+        name="traverse_tickets",
+        description=TICKET_TRAVERSE_DESCRIPTION,
+        input_schema=TICKET_TRAVERSE_INPUT,
+        output_schema=TICKET_TRAVERSE_OUTPUT,
+        annotations=_annotations(idempotent=True, read_only=True),
+    ),
 )
 
 
@@ -887,11 +1095,23 @@ class FeedbackMCPAdapter:
                 output = self._traverse_judgments(arguments)
             elif params.name == "read_relation_type_registry":
                 output = self._read_relation_type_registry(arguments)
+            elif params.name == "write_ticket":
+                output = self._write_ticket(arguments)
+            elif params.name == "list_tickets":
+                output = self._list_tickets(arguments)
+            elif params.name == "get_ticket":
+                output = self._get_ticket(arguments)
+            elif params.name == "traverse_tickets":
+                output = self._traverse_tickets(arguments)
             else:
                 output = self._write_relation_type_registry(arguments)
             return self._success(output)
         except FeedbackContractError as error:
             return self._error(error.code, str(error), error.retryable)
+        except TicketError as error:
+            return self._error(
+                error.code, str(error), error.code == "stale_revision", error.details or None
+            )
         except (TypeError, ValueError, KeyError) as error:
             return self._error("invalid_argument", self._safe_validation_message(error), False)
         except sqlite3.Error:
@@ -1393,6 +1613,74 @@ class FeedbackMCPAdapter:
             ),
         }
 
+    def _write_ticket(self, data: dict[str, Any]) -> dict[str, Any]:
+        content = {
+            "title", "body", "state", "review_by", "repository", "github_links", "links",
+        }
+        common = {"contract_version", "action", "writer", "reason"}
+        action = data.get("action")
+        if action == "create":
+            allowed = common | content | {"owner"}
+            required = {"contract_version", "action", "writer", "title", "body"}
+        elif action == "update":
+            allowed = common | content | {"ticket_id", "expected_revision"}
+            required = {"contract_version", "action", "writer", "ticket_id", "expected_revision"}
+        elif action in {"claim", "release"}:
+            allowed = common | {"ticket_id", "expected_revision"}
+            required = {"contract_version", "action", "writer", "ticket_id", "expected_revision"}
+        else:
+            self._keys(data, {"contract_version", "action", "writer"}, {"contract_version", "action", "writer"})
+            raise ValueError("unsupported ticket action")
+        self._keys(data, allowed, required)
+        self._version(data)
+        board = self.engine.tickets
+        if action == "create":
+            ticket = board.create(
+                **{key: data[key] for key in allowed - {"contract_version", "action"} if key in data}
+            )
+        elif action == "update":
+            fields = {key: data[key] for key in content | {"reason"} if key in data}
+            ticket = board.update(
+                data["ticket_id"], expected_revision=data["expected_revision"],
+                writer=data["writer"], **fields,
+            )
+        else:
+            ticket = getattr(board, action)(
+                data["ticket_id"], expected_revision=data["expected_revision"],
+                writer=data["writer"], reason=data.get("reason"),
+            )
+        return {"contract_version": CONTRACT_VERSION, "action": action, "ticket": ticket}
+
+    def _list_tickets(self, data: dict[str, Any]) -> dict[str, Any]:
+        allowed = {
+            "contract_version", "state", "due", "as_of", "owner", "repository", "sort",
+            "query", "page",
+        }
+        self._keys(data, allowed, {"contract_version"})
+        self._version(data)
+        listing = self.engine.tickets.list(
+            **{key: data[key] for key in allowed - {"contract_version"} if key in data}
+        )
+        return {"contract_version": CONTRACT_VERSION, **listing}
+
+    def _get_ticket(self, data: dict[str, Any]) -> dict[str, Any]:
+        self._keys(data, {"contract_version", "ticket_id", "revision"}, {"contract_version", "ticket_id"})
+        self._version(data)
+        return {
+            "contract_version": CONTRACT_VERSION,
+            "ticket": self.engine.tickets.get(data["ticket_id"], revision=data.get("revision")),
+        }
+
+    def _traverse_tickets(self, data: dict[str, Any]) -> dict[str, Any]:
+        allowed = {"contract_version", "ticket_id", "direction", "link_type", "max_hops"}
+        self._keys(data, allowed, {"contract_version", "ticket_id"})
+        self._version(data)
+        result = self.engine.tickets.traverse(
+            data["ticket_id"],
+            **{key: data[key] for key in allowed - {"contract_version", "ticket_id"} if key in data},
+        )
+        return {"contract_version": CONTRACT_VERSION, **result}
+
     @staticmethod
     def _success(output: dict[str, Any]) -> types.CallToolResult:
         text = json.dumps(output, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
@@ -1404,9 +1692,14 @@ class FeedbackMCPAdapter:
         )
 
     @staticmethod
-    def _error(code: str, message: str, retryable: bool) -> types.CallToolResult:
+    def _error(
+        code: str, message: str, retryable: bool, details: dict[str, Any] | None = None
+    ) -> types.CallToolResult:
+        envelope: dict[str, Any] = {"code": code, "message": message, "retryable": retryable}
+        if details:
+            envelope["details"] = details
         text = json.dumps(
-            {"code": code, "message": message, "retryable": retryable},
+            envelope,
             ensure_ascii=False,
             sort_keys=True,
             separators=(",", ":"),
@@ -1497,6 +1790,8 @@ def create_server(
             "Neuron Graph RAG can store information shared by AI sessions on the same PC. "
             "Use the read-only search_judgments tool when you need to check another session's "
             "decisions or handoff assumptions. "
+            "Shared tickets (NGR-<n>) hold one topic each: list_tickets shows the catalogue, "
+            "get_ticket opens one, and write_ticket creates, updates, or claims them. "
             "Search local Neuron Graph RAG sources, then report ordered source-use "
             "transitions and delayed outcomes with the returned trace_id."
         ),
