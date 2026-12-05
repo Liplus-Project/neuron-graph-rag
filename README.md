@@ -233,6 +233,8 @@ neuron-graph-rag-mcp --database /absolute/path/to/knowledge.db
 
 [共有ローカル MCP の要求仕様](docs/requirements/shared-local-mcp.md)で、動作の合格条件と確認方法を参照できます。
 
+同じ adapter は、同じ PC のセッションが共有するチケット（`NGR-<n>`）を扱う `write_ticket`、`list_tickets`、`get_ticket`、`traverse_tickets` も公開します。一覧は本文なしの目録を20件ずつ返し、本文は `get_ticket` で一件ずつ開きます。詳細は[共有チケット型ナレッジベースの要求仕様](docs/requirements/shared-ticket-knowledge-base.md)を参照してください。
+
 To opt one local stdio server into the evaluated stabilization settings, pass both feedback options explicitly:
 
 ```bash

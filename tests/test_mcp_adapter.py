@@ -86,6 +86,7 @@ class MCPAdapterTest(unittest.IsolatedAsyncioTestCase):
                 "search", "record_source_use", "record_outcome", "write_judgment",
                 "search_judgments", "get_judgment", "traverse_judgments",
                 "read_relation_type_registry", "write_relation_type_registry",
+                "write_ticket", "list_tickets", "get_ticket", "traverse_tickets",
             ],
         )
         self.assertEqual(
@@ -94,7 +95,7 @@ class MCPAdapterTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(
             [tool.annotations.idempotent_hint for tool in listed.tools],
-            [False, True, True, False, True, True, True, True, False],
+            [False, True, True, False, True, True, True, True, False, False, True, True, True],
         )
         for tool in listed.tools[:3]:
             self.assertFalse(tool.annotations.read_only_hint)
@@ -849,6 +850,7 @@ class MCPAdapterTest(unittest.IsolatedAsyncioTestCase):
                     "search", "record_source_use", "record_outcome", "write_judgment",
                     "search_judgments", "get_judgment", "traverse_judgments",
                     "read_relation_type_registry", "write_relation_type_registry",
+                    "write_ticket", "list_tickets", "get_ticket", "traverse_tickets",
                 ],
             )
             result = await session.call_tool(
@@ -1770,6 +1772,135 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
                 foreign.shutdown()
                 foreign.server_close()
                 thread.join(timeout=5)
+
+
+@unittest.skipUnless(MCP_AVAILABLE, "optional MCP SDK is not installed")
+class TicketMCPTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self) -> None:
+        self.temporary = tempfile.TemporaryDirectory()
+        self.database = Path(self.temporary.name) / "shared.sqlite"
+        self.lin = FeedbackMCPAdapter(self.database)
+        self.lay = FeedbackMCPAdapter(self.database)
+
+    def tearDown(self) -> None:
+        self.lin.close()
+        self.lay.close()
+        self.temporary.cleanup()
+
+    @staticmethod
+    async def call(adapter: FeedbackMCPAdapter, name: str, **arguments: object) -> types.CallToolResult:
+        return await adapter.call_tool(
+            None,
+            types.CallToolRequestParams(
+                name=name, arguments={"contract_version": CONTRACT_VERSION, **arguments}
+            ),
+        )
+
+    def _state(self) -> dict[str, list[tuple[object, ...]]]:
+        connection = self.lin.engine.store.connection
+        tables = [
+            row[0]
+            for row in connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+            )
+        ]
+        return {
+            table: sorted((tuple(row) for row in connection.execute(f'SELECT * FROM "{table}"')), key=repr)
+            for table in tables
+        }
+
+    async def test_one_seat_creates_and_another_lists_opens_and_updates_by_number(self) -> None:
+        created = await self.call(
+            self.lin, "write_ticket", action="create", writer="Lin",
+            title="共有メモ", body="最初の結論", review_by="2026-12-31",
+        )
+        self.assertFalse(created.is_error, created.content[0].text)
+        number = created.structured_content["ticket"]["ticket_id"]
+        listed = await self.call(self.lay, "list_tickets")
+        self.assertFalse(listed.is_error, listed.content[0].text)
+        self.assertEqual(json.loads(listed.content[0].text), listed.structured_content)
+        row = next(item for item in listed.structured_content["tickets"] if item["ticket_id"] == number)
+        self.assertEqual(set(row), {"ticket_id", "title", "state", "review_by", "owner"})
+        self.assertEqual(listed.structured_content["page_size"], 20)
+        opened = await self.call(self.lay, "get_ticket", ticket_id=number)
+        self.assertEqual(opened.structured_content["ticket"]["body"], "最初の結論")
+        updated = await self.call(
+            self.lay, "write_ticket", action="update", writer="Lay", ticket_id=number,
+            expected_revision=1, body="更新した結論", reason="追加の根拠",
+        )
+        self.assertFalse(updated.is_error, updated.content[0].text)
+        latest = await self.call(self.lin, "get_ticket", ticket_id=number)
+        ticket = latest.structured_content["ticket"]
+        self.assertEqual((ticket["revision"], ticket["body"]), (2, "更新した結論"))
+        self.assertEqual([item["writer"] for item in ticket["history"]], ["Lin", "Lay"])
+        first = await self.call(self.lin, "get_ticket", ticket_id=number, revision=1)
+        self.assertEqual(first.structured_content["ticket"]["body"], "最初の結論")
+
+    async def test_claim_conflict_and_stale_errors_carry_current_state(self) -> None:
+        await self.call(self.lin, "write_ticket", action="create", writer="Lin", title="t", body="b")
+        claimed = await self.call(
+            self.lin, "write_ticket", action="claim", writer="Lin", ticket_id="NGR-1",
+            expected_revision=1,
+        )
+        self.assertEqual(claimed.structured_content["ticket"]["owner"], "Lin")
+        lost = await self.call(
+            self.lay, "write_ticket", action="claim", writer="Lay", ticket_id="NGR-1",
+            expected_revision=2,
+        )
+        self.assertTrue(lost.is_error)
+        self.assertEqual(
+            json.loads(lost.content[0].text),
+            {
+                "code": "ticket_claimed",
+                "message": "another writer already owns this ticket",
+                "retryable": False,
+                "details": {"ticket_id": "NGR-1", "current_revision": 2, "owner": "Lin"},
+            },
+        )
+        stale = await self.call(
+            self.lay, "write_ticket", action="update", writer="Lay", ticket_id="NGR-1",
+            expected_revision=1, body="x",
+        )
+        self.assertEqual(json.loads(stale.content[0].text)["code"], "stale_revision")
+        self.assertTrue(json.loads(stale.content[0].text)["retryable"])
+        owner_change = await self.call(
+            self.lay, "write_ticket", action="update", writer="Lay", ticket_id="NGR-1",
+            expected_revision=2, owner="Lay",
+        )
+        self.assertEqual(json.loads(owner_change.content[0].text)["code"], "invalid_argument")
+
+    async def test_read_tools_are_read_only_and_reject_unknown_fields(self) -> None:
+        listed = await self.lin.list_tools()
+        tools = {tool.name: tool for tool in listed.tools}
+        for name in ("list_tickets", "get_ticket", "traverse_tickets"):
+            self.assertTrue(tools[name].annotations.read_only_hint)
+            self.assertFalse(tools[name].input_schema["additionalProperties"])
+        self.assertFalse(tools["write_ticket"].annotations.read_only_hint)
+        await self.call(self.lin, "write_ticket", action="create", writer="Lin", title="a", body="b")
+        await self.call(
+            self.lin, "write_ticket", action="create", writer="Lin", title="c", body="d",
+            links=[{"link_type": "depends_on", "target_id": "NGR-1"}],
+        )
+        before = self._state()
+        calls = (
+            ("list_tickets", {}),
+            ("list_tickets", {"state": "all", "sort": "relevance", "query": "a"}),
+            ("list_tickets", {"sort": "relevance"}),
+            ("get_ticket", {"ticket_id": "NGR-2"}),
+            ("get_ticket", {"ticket_id": "NGR-9"}),
+            ("traverse_tickets", {"ticket_id": "NGR-2", "max_hops": 2}),
+            ("traverse_tickets", {"ticket_id": "NGR-2", "unknown": 1}),
+        )
+        for name, arguments in calls:
+            await self.call(self.lay, name, **arguments)
+        self.assertEqual(self._state(), before)
+        traversed = await self.call(self.lay, "traverse_tickets", ticket_id="NGR-2")
+        self.assertEqual(traversed.structured_content["results"][0]["path"], ["NGR-2 depends_on NGR-1"])
+        unknown = await self.call(self.lin, "write_ticket", action="create", writer="Lin", title="a", body="b", extra=1)
+        self.assertEqual(json.loads(unknown.content[0].text)["code"], "invalid_argument")
+        missing = await self.call(self.lin, "get_ticket", ticket_id="NGR-9")
+        self.assertEqual(json.loads(missing.content[0].text)["code"], "ticket_not_found")
+        self.assertEqual(self._state(), before)
 
 
 if __name__ == "__main__":
