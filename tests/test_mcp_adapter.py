@@ -1869,6 +1869,52 @@ class TicketMCPTest(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(json.loads(owner_change.content[0].text)["code"], "invalid_argument")
 
+    async def test_delete_archived_ticket_leaves_tombstone_for_other_seats(self) -> None:
+        await self.call(self.lin, "write_ticket", action="create", writer="Lin", title="t", body="b")
+        await self.call(
+            self.lin, "write_ticket", action="create", writer="Lin", title="p", body="q",
+            links=[{"link_type": "supersedes", "target_id": "NGR-1"}],
+        )
+        active = await self.call(
+            self.lay, "write_ticket", action="delete", writer="Lay", ticket_id="NGR-1",
+            expected_revision=1, reason="space",
+        )
+        self.assertEqual(json.loads(active.content[0].text)["code"], "ticket_not_archived")
+        await self.call(
+            self.lin, "write_ticket", action="update", writer="Lin", ticket_id="NGR-1",
+            expected_revision=1, state="archived",
+        )
+        no_reason = await self.call(
+            self.lay, "write_ticket", action="delete", writer="Lay", ticket_id="NGR-1",
+            expected_revision=2,
+        )
+        self.assertEqual(json.loads(no_reason.content[0].text)["code"], "invalid_argument")
+        deleted = await self.call(
+            self.lay, "write_ticket", action="delete", writer="Lay", ticket_id="NGR-1",
+            expected_revision=2, reason="space",
+        )
+        self.assertFalse(deleted.is_error, deleted.content[0].text)
+        tombstone = deleted.structured_content["ticket"]
+        self.assertEqual(
+            set(tombstone), {"ticket_id", "deleted", "deleted_at", "deleted_by", "deletion_reason"}
+        )
+        opened = await self.call(self.lin, "get_ticket", ticket_id="NGR-1")
+        self.assertEqual(opened.structured_content["ticket"], tombstone)
+        listed = await self.call(self.lin, "list_tickets", state="all")
+        self.assertEqual(
+            [row["ticket_id"] for row in listed.structured_content["tickets"]], ["NGR-2"]
+        )
+        pointer = await self.call(self.lin, "get_ticket", ticket_id="NGR-2")
+        self.assertEqual(
+            pointer.structured_content["ticket"]["links"],
+            [{"link_type": "supersedes", "target_id": "NGR-1", "deleted": True}],
+        )
+        again = await self.call(
+            self.lin, "write_ticket", action="claim", writer="Lin", ticket_id="NGR-1",
+            expected_revision=2,
+        )
+        self.assertEqual(json.loads(again.content[0].text)["code"], "ticket_deleted")
+
     async def test_read_tools_are_read_only_and_reject_unknown_fields(self) -> None:
         listed = await self.lin.list_tools()
         tools = {tool.name: tool for tool in listed.tools}
