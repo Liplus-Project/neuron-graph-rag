@@ -7,6 +7,11 @@ if len(sys.argv) > 1 and sys.argv[1] == "--migrate-home":
     main(sys.argv[2:])
     raise SystemExit(0)
 
+if len(sys.argv) > 1 and sys.argv[1] == "--list-tickets":
+    from neuron_graph_rag.cli import main
+
+    raise SystemExit(main(["list-tickets", *sys.argv[2:]]))
+
 if len(sys.argv) > 1 and sys.argv[1] == "--version":
     from importlib.metadata import version
 
