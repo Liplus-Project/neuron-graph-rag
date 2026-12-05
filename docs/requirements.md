@@ -103,6 +103,8 @@
 
 95. 共有 HTTP サービス（`--shared` が起動する `--http` と手動 `--http`）の feedback policy は `~/.ngr/config.json` の `soft_start_feedback_reinforcement`、`soft_start_feedback_ratio`、`confirmation_decay_ratio`、`outcome_driven_feedback_deactivation`、`sibling_feedback_normalization` だけで明示 opt-in でき、CLI 引数・環境変数では上書きしない。項目がない、boolean が `false`、または sibling normalization が `0` の設定は従来の default-off と同じ `EngineConfig` と effective-config provenance を維持する。検証は単体 stdio CLI と同じ規則とし、soft-start は二つの ratio を必須、各 ratio は有限の `0 < value < 1`、ratio と deactivation は soft-start を必須とし、sibling normalization は soft-start と独立に有限の `0.0 <= value <= 1.0` とし、型・範囲・組合せの誤りは DB を開く前に起動を拒否する。confirmed-only は設定項目に含めないため soft-start と同時に選べない。有効な policy は共有サービスの `EngineConfig`、MCP `search` の effective-config provenance、認証済み identity の `config.feedback` に反映し、不一致のプロセスへは接続しない。core library、直接 stdio の既定値、native 登録の `--shared` 引数は変更しない。
 
+96. MCP `search_judgments` と `traverse_judgments` の既定応答は、`provenance.page_body` が `rationale` と同一のときだけ `provenance` から `page_body` を省き、同じ本文を二重に返さない。それ以外の field と値は既定応答から落とさない。`get_judgment` は保存された provenance をそのまま返す。両 tool は `include_body`（既定 `true`）を受け、`false` のときは各 judgment を `judgment_id`、`statement`、`lifecycle`、`relations` だけで返す（`search_judgments` は `score` と `explanation` を保つ）。本文なし応答は既定にしない。tool 説明は、本文なし応答を見直し候補を挙げる用途とし、「ずれなし」「該当なし」と結論する前と判定する前に `get_judgment` で本文を読むことを示す。core library の `search_judgments` / `traverse_judgments` の戻り値は変更しない。
+
 ## 4. Constraints
 
 - GNN 学習、自動正誤判定、分散実行、GitHub 専用 UI は対象外とする。

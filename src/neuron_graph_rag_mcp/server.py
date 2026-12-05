@@ -103,6 +103,13 @@ DEACTIVATION_OUTCOME_DESCRIPTION = (
     "later confirmed outcome on that saved path reactivates it. Unattributed, duplicate, "
     "lexical, and zero-hop outcomes remain non-mutating."
 )
+JUDGMENT_BODY_GUIDANCE = (
+    "provenance.page_body is omitted when it is identical to rationale; get_judgment returns "
+    "the stored provenance unchanged. include_body=false returns only judgment_id, statement, "
+    "lifecycle, and relations: use it to list review candidates. A summary can hide a real "
+    "conflict, so before concluding that there is no conflict or no match, and before judging "
+    "any judgment, read its body with get_judgment."
+)
 JUDGMENT_SEARCH_DESCRIPTION = (
     "Use this read-only search to find decisions or handoff assumptions recorded by "
     "other AI sessions on this PC. Search only canonical SQLite judgments without "
@@ -110,7 +117,8 @@ JUDGMENT_SEARCH_DESCRIPTION = (
     "activation, feedback, nodes, edges, revisions, lifecycle, or relations. Results include "
     "the current revision, lifecycle, statement, rationale, provenance, typed relations, "
     "and score explanation. Active judgments are the default; include archived judgments "
-    "only when explicitly requested."
+    "only when explicitly requested. "
+    + JUDGMENT_BODY_GUIDANCE
 )
 JUDGMENT_GET_DESCRIPTION = (
     "Get the current state of one canonical SQLite judgment by exact stable identity. This "
@@ -119,7 +127,8 @@ JUDGMENT_GET_DESCRIPTION = (
 JUDGMENT_TRAVERSE_DESCRIPTION = (
     "Traverse canonical SQLite judgment relations by type, direction, and finite hop count. "
     "Traversal is cycle-safe, deterministic, and read-only. Active judgments are the default; "
-    "include archived judgments only when explicitly requested."
+    "include archived judgments only when explicitly requested. "
+    + JUDGMENT_BODY_GUIDANCE
 )
 RELATION_TYPE_REGISTRY_READ_DESCRIPTION = (
     "List, get, or validate canonical judgment relation type definitions without changing "
@@ -143,6 +152,19 @@ def _object(properties: dict[str, Any], required: list[str]) -> dict[str, Any]:
         "required": required,
         "additionalProperties": False,
     }
+
+
+def _judgment_read_view(judgment: dict[str, Any], include_body: bool) -> dict[str, Any]:
+    """Shape one judgment for search_judgments / traverse_judgments responses."""
+    if not include_body:
+        return {key: judgment[key] for key in _JUDGMENT_BRIEF_FIELDS}
+    view = {key: judgment[key] for key in _JUDGMENT_PROPERTIES}
+    provenance = judgment["provenance"]
+    if provenance.get("page_body") == judgment["rationale"]:
+        view["provenance"] = {
+            key: value for key, value in provenance.items() if key != "page_body"
+        }
+    return view
 
 
 SEARCH_INPUT = _object(
@@ -215,6 +237,7 @@ JUDGMENT_SEARCH_INPUT = _object(
         "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 5},
         "include_archived": {"type": "boolean", "default": False},
         "repository": {"type": "string", "minLength": 1, "maxLength": 256},
+        "include_body": {"type": "boolean", "default": True},
     },
     ["contract_version", "query"],
 )
@@ -236,6 +259,7 @@ JUDGMENT_TRAVERSE_INPUT = _object(
         "relation_type": {"type": "string", "minLength": 1, "maxLength": 64},
         "max_hops": {"type": "integer", "minimum": 1, "maximum": 32, "default": 1},
         "include_archived": {"type": "boolean", "default": False},
+        "include_body": {"type": "boolean", "default": True},
     },
     ["contract_version", "judgment_id"],
 )
@@ -547,22 +571,35 @@ _JUDGMENT_PROPERTIES = {
 }
 _JUDGMENT_REQUIRED = list(_JUDGMENT_PROPERTIES)
 JUDGMENT_OUTPUT = _object(dict(_JUDGMENT_PROPERTIES), _JUDGMENT_REQUIRED)
-JUDGMENT_SEARCH_RESULT_OUTPUT = _object(
-    {
-        **_JUDGMENT_PROPERTIES,
-        "score": {"type": "number"},
-        "explanation": _object(
-            {
-                "sparse_score": {"type": "number"},
-                "dense_score": {"type": "number"},
-                "sparse_weight": {"type": "number"},
-                "dense_weight": {"type": "number"},
-            },
-            ["sparse_score", "dense_score", "sparse_weight", "dense_weight"],
-        ),
-    },
-    [*_JUDGMENT_REQUIRED, "score", "explanation"],
+_JUDGMENT_BRIEF_FIELDS = ("judgment_id", "statement", "lifecycle", "relations")
+_JUDGMENT_BRIEF_PROPERTIES = {key: _JUDGMENT_PROPERTIES[key] for key in _JUDGMENT_BRIEF_FIELDS}
+JUDGMENT_BRIEF_OUTPUT = _object(
+    dict(_JUDGMENT_BRIEF_PROPERTIES), list(_JUDGMENT_BRIEF_FIELDS)
 )
+_JUDGMENT_SCORE_PROPERTIES = {
+    "score": {"type": "number"},
+    "explanation": _object(
+        {
+            "sparse_score": {"type": "number"},
+            "dense_score": {"type": "number"},
+            "sparse_weight": {"type": "number"},
+            "dense_weight": {"type": "number"},
+        },
+        ["sparse_score", "dense_score", "sparse_weight", "dense_weight"],
+    ),
+}
+JUDGMENT_SEARCH_RESULT_OUTPUT = {
+    "anyOf": [
+        _object(
+            {**_JUDGMENT_PROPERTIES, **_JUDGMENT_SCORE_PROPERTIES},
+            [*_JUDGMENT_REQUIRED, "score", "explanation"],
+        ),
+        _object(
+            {**_JUDGMENT_BRIEF_PROPERTIES, **_JUDGMENT_SCORE_PROPERTIES},
+            [*_JUDGMENT_BRIEF_FIELDS, "score", "explanation"],
+        ),
+    ]
+}
 JUDGMENT_SEARCH_OUTPUT = _object(
     {
         "contract_version": {"type": "string", "const": CONTRACT_VERSION},
@@ -600,7 +637,7 @@ JUDGMENT_TRAVERSE_OUTPUT = _object(
                     "hop": {"type": "integer", "minimum": 1},
                     "direction": {"type": "string", "enum": ["incoming", "outgoing"]},
                     "relation": _TRAVERSED_RELATION_OUTPUT,
-                    "judgment": JUDGMENT_OUTPUT,
+                    "judgment": {"anyOf": [JUDGMENT_OUTPUT, JUDGMENT_BRIEF_OUTPUT]},
                 },
                 ["hop", "direction", "relation", "judgment"],
             ),
@@ -1199,7 +1236,10 @@ class FeedbackMCPAdapter:
     def _search_judgments(self, data: dict[str, Any]) -> dict[str, Any]:
         self._keys(
             data,
-            {"contract_version", "query", "limit", "include_archived", "repository"},
+            {
+                "contract_version", "query", "limit", "include_archived", "repository",
+                "include_body",
+            },
             {"contract_version", "query"},
         )
         self._version(data)
@@ -1213,7 +1253,18 @@ class FeedbackMCPAdapter:
             include_archived=data.get("include_archived", False),
             repository=data.get("repository"),
         )
-        return {"contract_version": CONTRACT_VERSION, "judgments": results}
+        include_body = self._include_body(data)
+        return {
+            "contract_version": CONTRACT_VERSION,
+            "judgments": [
+                {
+                    **_judgment_read_view(result, include_body),
+                    "score": result["score"],
+                    "explanation": result["explanation"],
+                }
+                for result in results
+            ],
+        }
 
     def _get_judgment(self, data: dict[str, Any]) -> dict[str, Any]:
         self._keys(
@@ -1232,11 +1283,12 @@ class FeedbackMCPAdapter:
             data,
             {
                 "contract_version", "judgment_id", "direction", "relation_type",
-                "max_hops", "include_archived",
+                "max_hops", "include_archived", "include_body",
             },
             {"contract_version", "judgment_id"},
         )
         self._version(data)
+        include_body = self._include_body(data)
         results = self.engine.judgments.traverse_judgments(
             data["judgment_id"],
             direction=data.get("direction", "outgoing"),
@@ -1244,7 +1296,20 @@ class FeedbackMCPAdapter:
             max_hops=data.get("max_hops", 1),
             include_archived=data.get("include_archived", False),
         )
-        return {"contract_version": CONTRACT_VERSION, "results": results}
+        return {
+            "contract_version": CONTRACT_VERSION,
+            "results": [
+                {**result, "judgment": _judgment_read_view(result["judgment"], include_body)}
+                for result in results
+            ],
+        }
+
+    @staticmethod
+    def _include_body(data: dict[str, Any]) -> bool:
+        include_body = data.get("include_body", True)
+        if not isinstance(include_body, bool):
+            raise ValueError("include_body must be a boolean")
+        return include_body
 
     def _read_relation_type_registry(self, data: dict[str, Any]) -> dict[str, Any]:
         self._keys(
