@@ -4,7 +4,7 @@ GROUPS = {
     "product": {
         "reason": "公開API、永続化、検索、feedback、CLI/MCPの製品回帰。",
         "modules": """
-test_cli_and_eval test_confirmed_outcome_feedback test_database_home
+test_cli_and_eval test_cli_list_tickets test_confirmed_outcome_feedback test_database_home
 test_decision_wiki_import test_decision_wiki_incremental test_engine test_exclusion_intent
 test_evidence_quorum_feedback test_feedback_ledger test_node_expiry test_node_provenance
 test_github_rag_compatibility test_judgments test_late_supersession test_mcp_adapter

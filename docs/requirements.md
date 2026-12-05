@@ -107,6 +107,8 @@
 
 97. 同じ PC の AI セッションが共有するチケット型ナレッジベースを同じ SQLite に持ち、番号・版・条件付き更新・目録一覧・一件の表示・種類付きのつながりを MCP から使える。要求、合格条件、確認方法は[共有チケット型ナレッジベースの要求仕様](https://github.com/Liplus-Project/neuron-graph-rag/blob/main/docs/requirements/shared-ticket-knowledge-base.md)が定める。
 
+98. CLI `list-tickets`（Windows インストーラー版では `NGR.exe --list-tickets`）は、共有チケットの目録を MCP `list_tickets` と同じ `TicketBoard.list` で絞り込み（`--due` / `--as-of` / `--state` / `--owner` / `--repository` / `--sort` / `--page`）、ticket_id・title・state・review_by・owner だけを JSON で標準出力に返し、本文は返さない。database は SQLite の read-only 接続で開き、schema 作成や migration をしないので、共有サーバーが WAL database を開いたままでも安全に読める。存在しない database は作らず、不正な絞り込みは usage error で終了する。確認方法は `tests/test_cli_list_tickets.py`。
+
 ## 4. Constraints
 
 - GNN 学習、自動正誤判定、分散実行、GitHub 専用 UI は対象外とする。

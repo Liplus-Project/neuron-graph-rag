@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 import os
+import sqlite3
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -13,6 +14,7 @@ from .benchmark import run_benchmark, write_benchmark_result
 from .database_home import resolve_database
 from .evaluation import evaluate
 from .sample import load_sample_corpus
+from .tickets import TicketBoard
 
 
 def run_demo(database: str | Path = ":memory:") -> dict[str, Any]:
@@ -98,6 +100,49 @@ def expire_nodes(
     return result
 
 
+class _ReadOnlyStore:
+    """Minimal store for TicketBoard.list over a read-only SQLite connection."""
+
+    def __init__(self, connection: sqlite3.Connection) -> None:
+        self.connection = connection
+
+
+def list_tickets(
+    database: str | Path | None,
+    *,
+    environ: Mapping[str, str] | None = None,
+    home: str | Path | None = None,
+    **filters: Any,
+) -> dict[str, Any]:
+    """Return the ticket catalogue through the same filter as MCP list_tickets.
+
+    The database is opened read-only (no schema creation, no migration), so it
+    is safe while the shared server holds the WAL database open.
+    """
+    resolution = resolve_database(
+        database, environ=os.environ if environ is None else environ, home=home
+    )
+    if not resolution.path.is_file():
+        raise FileNotFoundError(f"database does not exist: {resolution.path}")
+    connection = sqlite3.connect(
+        f"{resolution.path.resolve().as_uri()}?mode=ro", uri=True, timeout=5.0
+    )
+    try:
+        connection.row_factory = sqlite3.Row
+        connection.execute("PRAGMA busy_timeout = 5000")
+        try:
+            listing = TicketBoard(_ReadOnlyStore(connection)).list(**filters)  # type: ignore[arg-type]
+        except sqlite3.OperationalError as error:
+            raise ValueError(f"database has no readable ticket table: {error}") from error
+    finally:
+        connection.close()
+    return {
+        **listing,
+        "database": str(resolution.path),
+        "database_source": resolution.source,
+    }
+
+
 def _positive_days(value: str) -> float:
     try:
         parsed = float(value)
@@ -148,6 +193,24 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="List the nodes that would expire without deleting anything",
     )
+    tickets_parser = subparsers.add_parser(
+        "list-tickets",
+        help="Print the shared ticket catalogue as JSON (read-only, same filter as MCP list_tickets)",
+    )
+    tickets_parser.add_argument(
+        "--database",
+        default=None,
+        help="Existing SQLite database (default: NGR_DATABASE or the shared database home)",
+    )
+    tickets_parser.add_argument("--state", choices=("active", "archived", "all"), default=None)
+    tickets_parser.add_argument("--due", action="store_true", help="Only tickets whose review_by is on or before as_of")
+    tickets_parser.add_argument("--as-of", default=None, help="Cutoff date YYYY-MM-DD for --due (default: today)")
+    tickets_parser.add_argument("--owner", default=None)
+    tickets_parser.add_argument("--repository", default=None)
+    tickets_parser.add_argument(
+        "--sort", choices=("newest", "updated", "review_by"), default=None
+    )
+    tickets_parser.add_argument("--page", type=int, default=None)
     args = parser.parse_args(argv)
 
     if args.command == "demo":
@@ -159,6 +222,25 @@ def main(argv: list[str] | None = None) -> int:
             result = expire_nodes(
                 args.database, args.older_than_days, dry_run=args.dry_run
             )
+        except (ValueError, FileNotFoundError) as error:
+            parser.error(str(error))
+    elif args.command == "list-tickets":
+        filters = {
+            key: value
+            for key, value in {
+                "state": args.state,
+                "as_of": args.as_of,
+                "owner": args.owner,
+                "repository": args.repository,
+                "sort": args.sort,
+                "page": args.page,
+            }.items()
+            if value is not None
+        }
+        if args.due:
+            filters["due"] = True
+        try:
+            result = list_tickets(args.database, **filters)
         except (ValueError, FileNotFoundError) as error:
             parser.error(str(error))
     else:
