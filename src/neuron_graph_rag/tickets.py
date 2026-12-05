@@ -3,6 +3,8 @@
 Tickets carry short never-reused numbers (``NGR-<n>``), append-only revisions,
 an optional review date and a claimable owner. Every write is one conditional
 UPDATE on the latest row plus one revision insert inside a single transaction.
+An archived ticket can be deleted: its content, revisions and outgoing links are
+removed and only a tombstone (when, by whom, why) stays under its number.
 Tickets are kept apart from retrieval nodes, judgments and feedback tables.
 """
 
@@ -146,13 +148,26 @@ class TicketBoard:
             connection.execute("BEGIN IMMEDIATE")
 
     @staticmethod
-    def _require_targets(connection: sqlite3.Connection, links: list[tuple[str, int]]) -> None:
-        for _, target in links:
-            if connection.execute(
-                "SELECT 1 FROM tickets WHERE ticket_number = ?", (target,)
-            ).fetchone() is None:
+    def _require_targets(
+        connection: sqlite3.Connection,
+        links: list[tuple[str, int]],
+        kept: Iterable[tuple[str, int]] = (),
+    ) -> None:
+        """Reject missing targets, and deleted targets unless the link is already held."""
+        kept = set(kept)
+        for link in links:
+            target = link[1]
+            row = connection.execute(
+                "SELECT deleted_at FROM tickets WHERE ticket_number = ?", (target,)
+            ).fetchone()
+            if row is None:
                 raise TicketError(
                     "ticket_not_found", "link target does not exist", ticket_id=ticket_id(target)
+                )
+            if row["deleted_at"] is not None and link not in kept:
+                raise TicketError(
+                    "ticket_deleted", "link target has been deleted",
+                    ticket_id=ticket_id(target), deleted_at=row["deleted_at"],
                 )
 
     @staticmethod
@@ -212,10 +227,17 @@ class TicketBoard:
 
     def _conflict(self, connection: sqlite3.Connection, number: int) -> sqlite3.Row:
         row = connection.execute(
-            "SELECT current_revision, owner FROM tickets WHERE ticket_number = ?", (number,)
+            "SELECT current_revision, owner, state, deleted_at FROM tickets "
+            "WHERE ticket_number = ?",
+            (number,),
         ).fetchone()
         if row is None:
             raise TicketError("ticket_not_found", "ticket does not exist", ticket_id=ticket_id(number))
+        if row["deleted_at"] is not None:
+            raise TicketError(
+                "ticket_deleted", "ticket has been deleted",
+                ticket_id=ticket_id(number), deleted_at=row["deleted_at"],
+            )
         return row
 
     @staticmethod
@@ -312,11 +334,14 @@ class TicketBoard:
             self._begin(connection)
             if normalized is not None:
                 self._conflict(connection, number)
-                self._require_targets(connection, normalized)
+                self._require_targets(
+                    connection, normalized, self._current_links(connection, number)
+                )
             assignments = "".join(f"{column} = ?, " for column in changes)
             cursor = connection.execute(
                 f"UPDATE tickets SET {assignments}current_revision = current_revision + 1, "
-                "updated_at = ? WHERE ticket_number = ? AND current_revision = ?",
+                "updated_at = ? WHERE ticket_number = ? AND current_revision = ? "
+                "AND deleted_at IS NULL",
                 (*changes.values(), now, number, expected),
             )
             if cursor.rowcount != 1:
@@ -345,7 +370,7 @@ class TicketBoard:
             cursor = connection.execute(
                 "UPDATE tickets SET owner = ?, current_revision = current_revision + 1, "
                 "updated_at = ? WHERE ticket_number = ? AND current_revision = ? "
-                "AND (owner IS NULL OR owner = ?)",
+                "AND (owner IS NULL OR owner = ?) AND deleted_at IS NULL",
                 (writer, now, number, expected, writer),
             )
             if cursor.rowcount != 1:
@@ -377,7 +402,8 @@ class TicketBoard:
             self._begin(connection)
             cursor = connection.execute(
                 "UPDATE tickets SET owner = NULL, current_revision = current_revision + 1, "
-                "updated_at = ? WHERE ticket_number = ? AND current_revision = ? AND owner = ?",
+                "updated_at = ? WHERE ticket_number = ? AND current_revision = ? AND owner = ? "
+                "AND deleted_at IS NULL",
                 (now, number, expected, writer),
             )
             if cursor.rowcount != 1:
@@ -396,10 +422,74 @@ class TicketBoard:
             self._append_revision(connection, number, writer, reason, now)
         return self.get(ticket_id(number))
 
+    def delete(
+        self, ticket: str, *, expected_revision: int, writer: str, reason: str
+    ) -> dict[str, Any]:
+        """Delete an archived ticket, leaving only a tombstone under its number.
+
+        The content, every revision and the ticket's outgoing links are removed.
+        Links other tickets hold to it stay part of their revisions and read back
+        as deleted. Freed pages go to the SQLite freelist for the next writes;
+        shrinking the file (VACUUM) is a separate maintenance operation.
+        """
+        number = parse_ticket_id(ticket)
+        expected = self._expected(expected_revision)
+        writer = self._text(writer, "writer", 128)
+        reason = self._text(reason, "reason", 2000)
+        now = self._now()
+        with self.store.transaction() as connection:
+            self._begin(connection)
+            cursor = connection.execute(
+                """
+                UPDATE tickets SET
+                    title = '', body = '', review_by = NULL, owner = NULL, repository = NULL,
+                    github_links_json = '[]', updated_at = ?,
+                    deleted_at = ?, deleted_by = ?, deletion_reason = ?
+                WHERE ticket_number = ? AND current_revision = ? AND state = 'archived'
+                    AND (owner IS NULL OR owner = ?) AND deleted_at IS NULL
+                """,
+                (now, now, writer, reason, number, expected, writer),
+            )
+            if cursor.rowcount != 1:
+                row = self._conflict(connection, number)
+                details = {
+                    "ticket_id": ticket_id(number),
+                    "current_revision": row["current_revision"],
+                    "owner": row["owner"],
+                }
+                if row["owner"] is not None and row["owner"] != writer:
+                    raise TicketError(
+                        "ticket_claimed", "another writer already owns this ticket", **details
+                    )
+                if row["current_revision"] != expected:
+                    raise TicketError(
+                        "stale_revision", "expected_revision is not the current revision",
+                        **details,
+                    )
+                raise TicketError(
+                    "ticket_not_archived", "only an archived ticket can be deleted",
+                    state=row["state"], **details,
+                )
+            connection.execute("DELETE FROM ticket_links WHERE source_number = ?", (number,))
+            connection.execute("DELETE FROM ticket_revisions WHERE ticket_number = ?", (number,))
+        return self.get(ticket_id(number))
+
     # ----------------------------------------------------------------------- reads
 
     @staticmethod
+    def _tombstone(number: int, row: sqlite3.Row) -> dict[str, Any]:
+        return {
+            "ticket_id": ticket_id(number),
+            "deleted": True,
+            "deleted_at": row["deleted_at"],
+            "deleted_by": row["deleted_by"],
+            "deletion_reason": row["deletion_reason"],
+        }
+
+    @staticmethod
     def _catalogue(row: sqlite3.Row) -> dict[str, Any]:
+        if "deleted_at" in row.keys() and row["deleted_at"] is not None:
+            return {"ticket_id": ticket_id(int(row["ticket_number"])), "deleted": True}
         return {
             "ticket_id": ticket_id(int(row["ticket_number"])),
             "title": row["title"],
@@ -416,11 +506,14 @@ class TicketBoard:
             raise TicketError("invalid_argument", "revision must be a positive integer")
         connection = self.store.connection
         latest = connection.execute(
-            "SELECT current_revision, created_at, updated_at FROM tickets WHERE ticket_number = ?",
+            "SELECT current_revision, created_at, updated_at, deleted_at, deleted_by, "
+            "deletion_reason FROM tickets WHERE ticket_number = ?",
             (number,),
         ).fetchone()
         if latest is None:
             raise TicketError("ticket_not_found", "ticket does not exist", ticket_id=ticket_id(number))
+        if latest["deleted_at"] is not None:
+            return self._tombstone(number, latest)
         wanted = latest["current_revision"] if revision is None else revision
         row = connection.execute(
             "SELECT * FROM ticket_revisions WHERE ticket_number = ? AND revision = ?",
@@ -431,6 +524,12 @@ class TicketBoard:
                 "ticket_not_found", "revision does not exist",
                 ticket_id=ticket_id(number), current_revision=latest["current_revision"],
             )
+        deleted = {
+            int(item["ticket_number"])
+            for item in connection.execute(
+                "SELECT ticket_number FROM tickets WHERE deleted_at IS NOT NULL"
+            )
+        }
         incoming = [
             {"link_type": item["link_type"], "source_id": ticket_id(int(item["source_number"]))}
             for item in connection.execute(
@@ -463,7 +562,10 @@ class TicketBoard:
             "owner": row["owner"],
             "repository": row["repository"],
             "github_links": json.loads(row["github_links_json"]),
-            "links": json.loads(row["links_json"]),
+            "links": [
+                {**link, "deleted": True} if parse_ticket_id(link["target_id"]) in deleted else link
+                for link in json.loads(row["links_json"])
+            ],
             "incoming_links": incoming,
             "writer": row["writer"],
             "reason": row["reason"],
@@ -509,6 +611,10 @@ class TicketBoard:
             raise TicketError("invalid_argument", "query is used only with relevance sort")
         where: list[str] = []
         parameters: list[Any] = []
+        if "deleted_at" in {
+            row["name"] for row in self.store.connection.execute("PRAGMA table_info(tickets)")
+        }:
+            where.append("deleted_at IS NULL")
         if state != "all":
             where.append("state = ?")
             parameters.append(state)
@@ -622,7 +728,7 @@ class TicketBoard:
         results.sort(key=lambda item: (item[0], item[1]))
         catalogue = {
             number: connection.execute(
-                "SELECT ticket_number, title, state, review_by, owner FROM tickets "
+                "SELECT ticket_number, title, state, review_by, owner, deleted_at FROM tickets "
                 "WHERE ticket_number = ?",
                 (number,),
             ).fetchone()

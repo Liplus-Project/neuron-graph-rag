@@ -375,6 +375,189 @@ class LinkTest(TicketTestCase):
         self.assertEqual(_snapshot(self.store.connection), before)
 
 
+class DeleteTest(TicketTestCase):
+    def archive(self, ticket: str = "NGR-1", revision: int = 1) -> None:
+        self.board.update(ticket, expected_revision=revision, writer="Lin", state="archived")
+
+    def test_delete_requires_archived_current_unowned_ticket_and_writes_nothing_on_failure(
+        self,
+    ) -> None:
+        self.create()
+        before = _snapshot(self.store.connection)
+        error = self.assertTicketError(
+            "ticket_not_archived", self.board.delete, "NGR-1", expected_revision=1,
+            writer="Lin", reason="no longer needed",
+        )
+        self.assertEqual(error.details["state"], "active")
+        self.assertEqual(_snapshot(self.store.connection), before)
+        self.board.claim("NGR-1", expected_revision=1, writer="Lay")
+        self.archive(revision=2)
+        before = _snapshot(self.store.connection)
+        self.assertTicketError(
+            "ticket_claimed", self.board.delete, "NGR-1", expected_revision=3,
+            writer="Lin", reason="no longer needed",
+        )
+        self.assertTicketError(
+            "stale_revision", self.board.delete, "NGR-1", expected_revision=2,
+            writer="Lay", reason="no longer needed",
+        )
+        self.assertTicketError(
+            "invalid_argument", self.board.delete, "NGR-1", expected_revision=3,
+            writer="Lay", reason=" ",
+        )
+        self.assertTicketError(
+            "ticket_not_found", self.board.delete, "NGR-9", expected_revision=1,
+            writer="Lay", reason="no longer needed",
+        )
+        self.assertEqual(_snapshot(self.store.connection), before)
+        deleted = self.board.delete(
+            "NGR-1", expected_revision=3, writer="Lay", reason="no longer needed"
+        )
+        self.assertEqual(
+            {key: deleted[key] for key in ("ticket_id", "deleted", "deleted_by", "deletion_reason")},
+            {"ticket_id": "NGR-1", "deleted": True, "deleted_by": "Lay",
+             "deletion_reason": "no longer needed"},
+        )
+        self.assertTrue(deleted["deleted_at"].endswith("Z"))
+
+    def test_delete_removes_content_history_and_outgoing_links_and_keeps_a_tombstone(
+        self,
+    ) -> None:
+        self.create(title="kept target")
+        self.create(title="secret", body="large body",
+                    links=[{"link_type": "depends_on", "target_id": "NGR-1"}],
+                    repository="owner/repo", github_links=[ISSUE], review_by="2026-12-31")
+        self.create(title="pointer", links=[{"link_type": "supersedes", "target_id": "NGR-2"}])
+        self.board.update("NGR-2", expected_revision=1, writer="Lin", body="second body")
+        self.archive("NGR-2", 2)
+        tombstone = self.board.delete("NGR-2", expected_revision=3, writer="Lin", reason="space")
+        connection = self.store.connection
+        self.assertEqual(
+            connection.execute(
+                "SELECT COUNT(*) FROM ticket_revisions WHERE ticket_number = 2"
+            ).fetchone()[0],
+            0,
+        )
+        self.assertEqual(
+            connection.execute(
+                "SELECT COUNT(*) FROM ticket_links WHERE source_number = 2"
+            ).fetchone()[0],
+            0,
+        )
+        row = connection.execute(
+            "SELECT title, body, review_by, owner, repository, github_links_json "
+            "FROM tickets WHERE ticket_number = 2"
+        ).fetchone()
+        self.assertEqual(tuple(row), ("", "", None, None, None, "[]"))
+        self.assertEqual(self.board.get("NGR-2"), tombstone)
+        self.assertEqual(self.board.get("NGR-2", revision=1), tombstone)
+        self.assertEqual(self.board.get("NGR-1")["incoming_links"], [])
+        listed = [row["ticket_id"] for row in self.board.list(state="all")["tickets"]]
+        self.assertEqual(listed, ["NGR-3", "NGR-1"])
+        self.assertEqual(self.board.list(state="archived")["tickets"], [])
+        pointer = self.board.get("NGR-3")
+        self.assertEqual(
+            pointer["links"],
+            [{"link_type": "supersedes", "target_id": "NGR-2", "deleted": True}],
+        )
+        self.assertEqual(pointer["incoming_links"], [])
+        self.assertEqual(self.board.get("NGR-3", revision=1)["links"], pointer["links"])
+        traversed = self.board.traverse("NGR-3", max_hops=3)
+        self.assertEqual(
+            traversed["results"],
+            [{"ticket_id": "NGR-2", "deleted": True, "hops": 1,
+              "path": ["NGR-3 supersedes NGR-2"]}],
+        )
+        for call in (self.board.claim, self.board.release):
+            self.assertTicketError("ticket_deleted", call, "NGR-2", expected_revision=3, writer="Lin")
+        self.assertTicketError(
+            "ticket_deleted", self.board.update, "NGR-2", expected_revision=3, writer="Lin",
+            state="active",
+        )
+        self.assertTicketError(
+            "ticket_deleted", self.board.delete, "NGR-2", expected_revision=3, writer="Lin",
+            reason="again",
+        )
+        self.assertTicketError(
+            "ticket_deleted", self.create,
+            links=[{"link_type": "similar", "target_id": "NGR-2"}],
+        )
+        kept = self.board.update(
+            "NGR-3", expected_revision=1, writer="Lin", body="still points",
+            links=[{"link_type": "supersedes", "target_id": "NGR-2"}],
+        )
+        self.assertEqual(kept["links"][0]["deleted"], True)
+        self.assertTicketError(
+            "ticket_deleted", self.board.update, "NGR-3", expected_revision=2, writer="Lin",
+            links=[{"link_type": "similar", "target_id": "NGR-2"}],
+        )
+        self.assertEqual(self.create()["ticket_id"], "NGR-4")
+
+    def test_revisions_cannot_be_deleted_outside_ticket_deletion(self) -> None:
+        self.create()
+        self.archive()
+        with self.assertRaises(sqlite3.IntegrityError):
+            self.store.connection.execute("DELETE FROM ticket_revisions WHERE ticket_number = 1")
+        self.store.connection.rollback()
+        self.assertEqual(len(self.board.get("NGR-1")["history"]), 2)
+
+    def test_deleted_space_is_reused_by_next_writes(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            store = SQLiteStore(Path(directory) / "tickets.sqlite")
+            try:
+                board = TicketBoard(store)
+
+                def write_large(letter: str) -> str:
+                    ticket = board.create(title=letter, body=letter * 90_000, writer="Lin")
+                    for revision, other in enumerate("abc", start=1):
+                        board.update(
+                            ticket["ticket_id"], expected_revision=revision, writer="Lin",
+                            body=other * 90_000,
+                        )
+                    board.update(ticket["ticket_id"], expected_revision=4, writer="Lin",
+                                 state="archived")
+                    return ticket["ticket_id"]
+
+                first = write_large("x")
+                connection = store.connection
+                pages = connection.execute("PRAGMA page_count").fetchone()[0]
+                self.assertEqual(connection.execute("PRAGMA freelist_count").fetchone()[0], 0)
+                board.delete(first, expected_revision=5, writer="Lin", reason="space")
+                freed = connection.execute("PRAGMA freelist_count").fetchone()[0]
+                self.assertGreater(freed * connection.execute("PRAGMA page_size").fetchone()[0],
+                                   5 * 90_000)
+                self.assertEqual(connection.execute("PRAGMA page_count").fetchone()[0], pages)
+                write_large("y")
+                self.assertLessEqual(connection.execute("PRAGMA page_count").fetchone()[0], pages)
+            finally:
+                store.close()
+
+    def test_existing_database_is_upgraded_for_deletion(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "old.sqlite"
+            store = SQLiteStore(path)
+            TicketBoard(store).create(title="old", body="body", writer="Lin")
+            connection = store.connection
+            connection.execute("DROP TRIGGER ticket_revisions_no_delete")
+            connection.execute(
+                "CREATE TRIGGER ticket_revisions_no_delete BEFORE DELETE ON ticket_revisions "
+                "BEGIN SELECT RAISE(ABORT, 'ticket revisions are append-only'); END"
+            )
+            for column in ("deleted_at", "deleted_by", "deletion_reason"):
+                connection.execute(f"ALTER TABLE tickets DROP COLUMN {column}")
+            connection.commit()
+            store.close()
+            store = SQLiteStore(path)
+            try:
+                board = TicketBoard(store)
+                board.update("NGR-1", expected_revision=1, writer="Lin", state="archived")
+                self.assertTrue(
+                    board.delete("NGR-1", expected_revision=2, writer="Lin", reason="old")["deleted"]
+                )
+            finally:
+                store.close()
+
+
 class IsolationTest(unittest.TestCase):
     def test_tickets_do_not_change_search_or_node_expiry(self) -> None:
         with NeuronGraphRAG() as engine:

@@ -298,7 +298,25 @@ _TICKET_LINK = _object(
     {"link_type": {"type": "string", "enum": list(LINK_TYPES)}, "target_id": _TICKET_ID_SCHEMA},
     ["link_type", "target_id"],
 )
+_TICKET_LINK_OUTPUT = _object(
+    {
+        "link_type": {"type": "string", "enum": list(LINK_TYPES)},
+        "target_id": _TICKET_ID_SCHEMA,
+        "deleted": {"type": "boolean", "const": True},
+    },
+    ["link_type", "target_id"],
+)
 _GITHUB_LINKS = {"type": "array", "maxItems": 50, "items": {"type": "string"}}
+TICKET_DELETED_OUTPUT = _object(
+    {
+        "ticket_id": {"type": "string"},
+        "deleted": {"type": "boolean", "const": True},
+        "deleted_at": {"type": "string"},
+        "deleted_by": {"type": "string"},
+        "deletion_reason": {"type": "string"},
+    },
+    ["ticket_id", "deleted", "deleted_at", "deleted_by", "deletion_reason"],
+)
 TICKET_CATALOGUE_OUTPUT = _object(
     {
         "ticket_id": {"type": "string"},
@@ -321,7 +339,7 @@ TICKET_OUTPUT = _object(
         "owner": _NULLABLE_STRING,
         "repository": _NULLABLE_STRING,
         "github_links": {"type": "array", "items": {"type": "string"}},
-        "links": {"type": "array", "items": _TICKET_LINK},
+        "links": {"type": "array", "items": _TICKET_LINK_OUTPUT},
         "incoming_links": {"type": "array", "items": _object(
             {"link_type": {"type": "string"}, "source_id": {"type": "string"}},
             ["link_type", "source_id"],
@@ -350,7 +368,9 @@ TICKET_OUTPUT = _object(
 TICKET_WRITE_INPUT = _object(
     {
         "contract_version": {"type": "string", "const": CONTRACT_VERSION},
-        "action": {"type": "string", "enum": ["create", "update", "claim", "release"]},
+        "action": {
+            "type": "string", "enum": ["create", "update", "claim", "release", "delete"],
+        },
         "writer": {"type": "string", "minLength": 1, "maxLength": 128},
         "ticket_id": _TICKET_ID_SCHEMA,
         "expected_revision": {"type": "integer", "minimum": 1},
@@ -370,7 +390,7 @@ TICKET_WRITE_OUTPUT = _object(
     {
         "contract_version": {"type": "string", "const": CONTRACT_VERSION},
         "action": {"type": "string"},
-        "ticket": TICKET_OUTPUT,
+        "ticket": {"oneOf": [TICKET_OUTPUT, TICKET_DELETED_OUTPUT]},
     },
     ["contract_version", "action", "ticket"],
 )
@@ -413,7 +433,7 @@ TICKET_GET_INPUT = _object(
 TICKET_GET_OUTPUT = _object(
     {
         "contract_version": {"type": "string", "const": CONTRACT_VERSION},
-        "ticket": TICKET_OUTPUT,
+        "ticket": {"oneOf": [TICKET_OUTPUT, TICKET_DELETED_OUTPUT]},
     },
     ["contract_version", "ticket"],
 )
@@ -433,19 +453,30 @@ TICKET_TRAVERSE_OUTPUT = _object(
     {
         "contract_version": {"type": "string", "const": CONTRACT_VERSION},
         "ticket_id": {"type": "string"},
-        "results": {"type": "array", "items": _object(
-            {
-                **TICKET_CATALOGUE_OUTPUT["properties"],
-                "hops": {"type": "integer", "minimum": 1},
-                "path": {"type": "array", "items": {"type": "string"}},
-            },
-            [*TICKET_CATALOGUE_OUTPUT["required"], "hops", "path"],
-        )},
+        "results": {"type": "array", "items": {"oneOf": [
+            _object(
+                {
+                    **TICKET_CATALOGUE_OUTPUT["properties"],
+                    "hops": {"type": "integer", "minimum": 1},
+                    "path": {"type": "array", "items": {"type": "string"}},
+                },
+                [*TICKET_CATALOGUE_OUTPUT["required"], "hops", "path"],
+            ),
+            _object(
+                {
+                    "ticket_id": {"type": "string"},
+                    "deleted": {"type": "boolean", "const": True},
+                    "hops": {"type": "integer", "minimum": 1},
+                    "path": {"type": "array", "items": {"type": "string"}},
+                },
+                ["ticket_id", "deleted", "hops", "path"],
+            ),
+        ]}},
     },
     ["contract_version", "ticket_id", "results"],
 )
 TICKET_WRITE_DESCRIPTION = (
-    "Create, update, claim, or release a shared ticket (NGR-<n>) that every AI session on "
+    "Create, update, claim, release, or delete a shared ticket (NGR-<n>) that every AI session on "
     "this PC can read. One ticket holds one topic; body is its current conclusion. Numbers "
     "are never reused. update, claim, and release require expected_revision from your last "
     "read and append a new revision; a stale revision fails with stale_revision and writes "
@@ -453,7 +484,12 @@ TICKET_WRITE_DESCRIPTION = (
     "writer owns the ticket, even at the current revision; only the owner can release. "
     "writer is your self-reported session name. state is a knowledge state: active is in "
     "use (not a claim of correctness), archived is no longer used but stays openable. "
-    "Express replacement with a supersedes link, not with state."
+    "Express replacement with a supersedes link, not with state. delete (expected_revision "
+    "and reason required) removes an archived ticket's content, revisions, and outgoing "
+    "links to free space; it fails with ticket_not_archived on an active ticket and with "
+    "ticket_claimed while another writer owns it. The number is never reused: get_ticket "
+    "then returns only a tombstone (deleted_at, deleted_by, deletion_reason), list_tickets "
+    "omits it, and links other tickets hold to it read back with deleted=true."
 )
 TICKET_LIST_DESCRIPTION = (
     "List shared tickets as a catalogue (ticket_id, title, state, review_by, owner) without "
@@ -465,7 +501,8 @@ TICKET_LIST_DESCRIPTION = (
 TICKET_GET_DESCRIPTION = (
     "Open one shared ticket by ticket_id with its full body, links, incoming links, and "
     "revision history. Pass revision to read a past revision (NGR-42@3 is ticket_id NGR-42, "
-    "revision 3). Read-only."
+    "revision 3). A deleted ticket returns only its tombstone (deleted=true, deleted_at, "
+    "deleted_by, deletion_reason). Read-only."
 )
 TICKET_TRAVERSE_DESCRIPTION = (
     "Follow typed links between shared tickets (depends_on, supersedes, failed_approach, "
@@ -1630,6 +1667,11 @@ class FeedbackMCPAdapter:
         elif action in {"claim", "release"}:
             allowed = common | {"ticket_id", "expected_revision"}
             required = {"contract_version", "action", "writer", "ticket_id", "expected_revision"}
+        elif action == "delete":
+            allowed = common | {"ticket_id", "expected_revision"}
+            required = {
+                "contract_version", "action", "writer", "ticket_id", "expected_revision", "reason",
+            }
         else:
             self._keys(data, {"contract_version", "action", "writer"}, {"contract_version", "action", "writer"})
             raise ValueError("unsupported ticket action")
@@ -1645,6 +1687,11 @@ class FeedbackMCPAdapter:
             ticket = board.update(
                 data["ticket_id"], expected_revision=data["expected_revision"],
                 writer=data["writer"], **fields,
+            )
+        elif action == "delete":
+            ticket = board.delete(
+                data["ticket_id"], expected_revision=data["expected_revision"],
+                writer=data["writer"], reason=data["reason"],
             )
         else:
             ticket = getattr(board, action)(

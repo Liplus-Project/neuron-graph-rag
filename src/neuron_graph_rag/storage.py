@@ -70,7 +70,10 @@ JUDGMENT_RELATION_TYPE_SEED_PROVENANCE = json.dumps(
 JUDGMENT_RELATION_TYPE_SEED_TIMESTAMP = "2026-08-24T00:00:00.000000Z"
 
 # Shared ticket knowledge base. AUTOINCREMENT keeps a ticket number from ever being
-# handed out twice; revisions are append-only and guarded by triggers.
+# handed out twice; revisions are append-only and guarded by triggers. A deleted
+# ticket keeps its ``tickets`` row only as a tombstone (deleted_at / deleted_by /
+# deletion_reason, emptied content) so its number and incoming links stay valid;
+# its revisions may be deleted only after that tombstone is written.
 TICKET_SCHEMA = """
 CREATE TABLE IF NOT EXISTS tickets (
     ticket_number INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -83,7 +86,10 @@ CREATE TABLE IF NOT EXISTS tickets (
     repository TEXT,
     github_links_json TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    deleted_at TEXT,
+    deleted_by TEXT,
+    deletion_reason TEXT
 );
 
 CREATE TABLE IF NOT EXISTS ticket_revisions (
@@ -121,9 +127,12 @@ BEFORE UPDATE ON ticket_revisions
 BEGIN
     SELECT RAISE(ABORT, 'ticket revisions are append-only');
 END;
+"""
 
+TICKET_REVISION_DELETE_GUARD = """
 CREATE TRIGGER IF NOT EXISTS ticket_revisions_no_delete
 BEFORE DELETE ON ticket_revisions
+WHEN (SELECT deleted_at FROM tickets WHERE ticket_number = OLD.ticket_number) IS NULL
 BEGIN
     SELECT RAISE(ABORT, 'ticket revisions are append-only');
 END;
@@ -467,6 +476,7 @@ class SQLiteStore:
             """
             + TICKET_SCHEMA
         )
+        self._add_ticket_deletion()
         self._allow_shared_successor()
         self._add_node_usage_columns()
         relation_columns = {
@@ -561,6 +571,35 @@ class SQLiteStore:
         except Exception:
             self.connection.rollback()
             raise
+        self.connection.commit()
+
+    def _add_ticket_deletion(self) -> None:
+        """Add the ticket tombstone columns and the tombstone-gated revision delete guard.
+
+        Databases created before ticket deletion lack the columns and carry an
+        unconditional ``ticket_revisions_no_delete`` trigger; both are upgraded here.
+        """
+        for column in ("deleted_at", "deleted_by", "deletion_reason"):
+            columns = {
+                row["name"] for row in self.connection.execute("PRAGMA table_info(tickets)")
+            }
+            if column in columns:
+                continue
+            try:
+                self.connection.execute(f"ALTER TABLE tickets ADD COLUMN {column} TEXT")
+            except sqlite3.OperationalError as error:
+                if "duplicate column" not in str(error).lower():
+                    raise
+        guard = self.connection.execute(
+            "SELECT sql FROM sqlite_master WHERE type = 'trigger' "
+            "AND name = 'ticket_revisions_no_delete'"
+        ).fetchone()
+        if guard is None or "deleted_at" not in guard["sql"]:
+            with self.transaction() as connection:
+                if not connection.in_transaction:
+                    connection.execute("BEGIN IMMEDIATE")
+                connection.execute("DROP TRIGGER IF EXISTS ticket_revisions_no_delete")
+                connection.execute(TICKET_REVISION_DELETE_GUARD)
         self.connection.commit()
 
     def _add_node_usage_columns(self) -> None:
