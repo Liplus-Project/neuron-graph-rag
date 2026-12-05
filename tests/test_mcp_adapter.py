@@ -327,6 +327,91 @@ class MCPAdapterTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(json.loads(invalid.content[0].text)["code"], "invalid_argument")
         self.assertEqual(self._persistent_state(), before)
 
+    async def test_judgment_reads_drop_duplicate_body_and_offer_body_free_view(self) -> None:
+        graph = self.adapter.engine.judgments
+        page = "# Root" + chr(10) * 2 + "Full wiki page body"
+        graph.add(
+            "one:root", "Root judgment", page,
+            {"repository": "Liplus-Project/one", "page_body": page, "wiki_url": "u"},
+        )
+        graph.add(
+            "one:child", "Child judgment", "Child rationale",
+            {"repository": "Liplus-Project/one", "page_body": "Different page"},
+            relations=[{"target_id": "one:root", "relation_type": "supports"}],
+        )
+        listed = await self.adapter.list_tools(None)
+        for name in ("search_judgments", "traverse_judgments"):
+            tool = next(item for item in listed.tools if item.name == name)
+            self.assertIs(tool.input_schema["properties"]["include_body"]["default"], True)
+            self.assertIn("list review candidates", tool.description)
+            self.assertIn("read its body with get_judgment", tool.description)
+        before = self._persistent_state()
+
+        async def call(name: str, **arguments: object) -> types.CallToolResult:
+            return await self.adapter.call_tool(
+                None,
+                types.CallToolRequestParams(
+                    name=name, arguments={"contract_version": CONTRACT_VERSION, **arguments}
+                ),
+            )
+
+        searched = await call("search_judgments", query="judgment")
+        self.assertFalse(searched.is_error)
+        by_id = {item["judgment_id"]: item for item in searched.structured_content["judgments"]}
+        self.assertEqual(by_id["one:root"]["rationale"], page)
+        self.assertEqual(
+            by_id["one:root"]["provenance"],
+            {"repository": "Liplus-Project/one", "wiki_url": "u"},
+        )
+        self.assertEqual(by_id["one:child"]["provenance"]["page_body"], "Different page")
+
+        exact = await call("get_judgment", judgment_id="one:root")
+        self.assertEqual(exact.structured_content["judgment"]["provenance"]["page_body"], page)
+
+        brief = await call("search_judgments", query="judgment", include_body=False)
+        self.assertFalse(brief.is_error)
+        for item in brief.structured_content["judgments"]:
+            self.assertEqual(
+                set(item),
+                {"judgment_id", "statement", "lifecycle", "relations", "score", "explanation"},
+            )
+        self.assertNotIn(page, json.dumps(brief.structured_content))
+
+        traversed = await call(
+            "traverse_judgments", judgment_id="one:child", include_body=True
+        )
+        self.assertFalse(traversed.is_error)
+        root = traversed.structured_content["results"][0]["judgment"]
+        self.assertNotIn("page_body", root["provenance"])
+        self.assertEqual(root["rationale"], page)
+
+        brief_traversal = await call(
+            "traverse_judgments", judgment_id="one:root", direction="incoming",
+            include_body=False,
+        )
+        self.assertFalse(brief_traversal.is_error)
+        self.assertEqual(
+            brief_traversal.structured_content["results"][0]["judgment"],
+            {
+                "judgment_id": "one:child",
+                "statement": "Child judgment",
+                "lifecycle": "active",
+                "relations": [
+                    {
+                        "target_id": "one:root",
+                        "relation_type": "supports",
+                        "relation_type_revision": None,
+                        "assertion_kind": "explicit",
+                    }
+                ],
+            },
+        )
+
+        invalid = await call("search_judgments", query="judgment", include_body="no")
+        self.assertTrue(invalid.is_error)
+        self.assertEqual(json.loads(invalid.content[0].text)["code"], "invalid_argument")
+        self.assertEqual(self._persistent_state(), before)
+
     async def test_relation_type_registry_tools_warn_and_enforce_revision_checks(self) -> None:
         before_reads = self._persistent_state()
         active = await self.adapter.call_tool(
