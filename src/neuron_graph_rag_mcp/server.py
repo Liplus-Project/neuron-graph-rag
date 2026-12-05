@@ -303,7 +303,7 @@ TICKET_CATALOGUE_OUTPUT = _object(
     {
         "ticket_id": {"type": "string"},
         "title": {"type": "string"},
-        "state": {"type": "string", "enum": ["open", "closed"]},
+        "state": {"type": "string", "enum": ["active", "archived"]},
         "review_by": _NULLABLE_STRING,
         "owner": _NULLABLE_STRING,
     },
@@ -316,7 +316,7 @@ TICKET_OUTPUT = _object(
         "current_revision": {"type": "integer", "minimum": 1},
         "title": {"type": "string"},
         "body": {"type": "string"},
-        "state": {"type": "string", "enum": ["open", "closed"]},
+        "state": {"type": "string", "enum": ["active", "archived"]},
         "review_by": _NULLABLE_STRING,
         "owner": _NULLABLE_STRING,
         "repository": _NULLABLE_STRING,
@@ -356,7 +356,7 @@ TICKET_WRITE_INPUT = _object(
         "expected_revision": {"type": "integer", "minimum": 1},
         "title": {"type": "string", "minLength": 1, "maxLength": 300},
         "body": {"type": "string", "minLength": 1},
-        "state": {"type": "string", "enum": ["open", "closed"]},
+        "state": {"type": "string", "enum": ["active", "archived"]},
         "review_by": {"type": ["string", "null"], "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
         "owner": {"type": "string", "minLength": 1, "maxLength": 128},
         "repository": {"type": ["string", "null"]},
@@ -377,7 +377,7 @@ TICKET_WRITE_OUTPUT = _object(
 TICKET_LIST_INPUT = _object(
     {
         "contract_version": {"type": "string", "const": CONTRACT_VERSION},
-        "state": {"type": "string", "enum": ["open", "closed", "all"], "default": "open"},
+        "state": {"type": "string", "enum": ["active", "archived", "all"], "default": "active"},
         "due": {"type": "boolean", "default": False},
         "as_of": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"},
         "owner": {"type": "string", "minLength": 1, "maxLength": 128},
@@ -451,12 +451,14 @@ TICKET_WRITE_DESCRIPTION = (
     "read and append a new revision; a stale revision fails with stale_revision and writes "
     "nothing. update never changes owner. claim fails with ticket_claimed while another "
     "writer owns the ticket, even at the current revision; only the owner can release. "
-    "writer is your self-reported session name."
+    "writer is your self-reported session name. state is a knowledge state: active is in "
+    "use (not a claim of correctness), archived is no longer used but stays openable. "
+    "Express replacement with a supersedes link, not with state."
 )
 TICKET_LIST_DESCRIPTION = (
     "List shared tickets as a catalogue (ticket_id, title, state, review_by, owner) without "
-    "bodies, 20 per page, with the remaining count and next_page. Only open tickets are "
-    "listed unless state is closed or all. due=true keeps tickets whose review_by is on or "
+    "bodies, 20 per page, with the remaining count and next_page. Only active tickets are "
+    "listed unless state is archived or all. due=true keeps tickets whose review_by is on or "
     "before as_of (default: today). Sort by newest, updated, review_by, or relevance "
     "(relevance requires query). Read-only. Open one ticket with get_ticket to read its body."
 )

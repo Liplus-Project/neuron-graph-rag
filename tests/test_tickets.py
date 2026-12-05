@@ -52,7 +52,7 @@ class CreateAndNumberTest(TicketTestCase):
         ticket = self.create(writer="Lin")
         self.assertEqual(ticket["ticket_id"], "NGR-1")
         self.assertEqual(ticket["revision"], 1)
-        self.assertEqual(ticket["state"], "open")
+        self.assertEqual(ticket["state"], "active")
         self.assertIsNone(ticket["review_by"])
         self.assertIsNone(ticket["owner"])
         self.assertIsNone(ticket["repository"])
@@ -73,7 +73,7 @@ class CreateAndNumberTest(TicketTestCase):
             {"title": " "},
             {"body": ""},
             {"writer": ""},
-            {"state": "memo"},
+            {"state": "open"},
             {"review_by": "2026-02-30"},
             {"review_by": "tomorrow"},
             {"repository": "neuron-graph-rag"},
@@ -86,9 +86,9 @@ class CreateAndNumberTest(TicketTestCase):
                 self.create(**fields)
         self.assertEqual(_snapshot(self.store.connection), before)
 
-    def test_numbers_are_never_reused_after_close_or_failed_create(self) -> None:
+    def test_numbers_are_never_reused_after_archive_or_failed_create(self) -> None:
         first = self.create()
-        self.board.update(first["ticket_id"], expected_revision=1, writer="Lin", state="closed")
+        self.board.update(first["ticket_id"], expected_revision=1, writer="Lin", state="archived")
         self.assertTicketError(
             "ticket_not_found", self.create, links=[{"link_type": "similar", "target_id": "NGR-9"}]
         )
@@ -226,15 +226,15 @@ class ConditionalUpdateTest(TicketTestCase):
 
 
 class StateAndReviewDateTest(TicketTestCase):
-    def test_state_is_binary_and_reopenable(self) -> None:
+    def test_state_is_active_or_archived_and_restorable(self) -> None:
         self.create()
         self.assertTicketError(
             "invalid_argument", self.board.update, "NGR-1", expected_revision=1, writer="Lin",
-            state="forming",
+            state="closed",
         )
-        self.board.update("NGR-1", expected_revision=1, writer="Lin", state="closed")
-        reopened = self.board.update("NGR-1", expected_revision=2, writer="Lin", state="open")
-        self.assertEqual(reopened["state"], "open")
+        self.board.update("NGR-1", expected_revision=1, writer="Lin", state="archived")
+        restored = self.board.update("NGR-1", expected_revision=2, writer="Lin", state="active")
+        self.assertEqual(restored["state"], "active")
 
     def test_due_filter_uses_given_date_or_today_and_never_writes(self) -> None:
         today = date.today()
@@ -250,6 +250,7 @@ class StateAndReviewDateTest(TicketTestCase):
         self.assertTicketError("invalid_argument", self.board.list, as_of="2000-01-01")
         self.assertEqual(_snapshot(self.store.connection), before)
         self.assertEqual(self.board.get("NGR-1")["current_revision"], 1)
+        self.assertEqual(self.board.get("NGR-1")["state"], "active")
 
 
 class ListTest(TicketTestCase):
@@ -268,16 +269,19 @@ class ListTest(TicketTestCase):
         self.assertEqual((second["remaining"], second["next_page"]), (0, None))
         self.assertEqual(self.board.list(page=3)["tickets"], [])
 
-    def test_default_lists_only_open_and_filters_combine(self) -> None:
-        self.create(title="open mine", owner="Lin", repository="o/a")
-        self.create(title="open other", owner="Lay", repository="o/a")
-        self.create(title="closed mine", owner="Lin", repository="o/a")
-        self.board.update("NGR-3", expected_revision=1, writer="Lin", state="closed")
-        self.assertEqual([row["title"] for row in self.board.list()["tickets"]], ["open other", "open mine"])
-        self.assertEqual([row["title"] for row in self.board.list(state="closed")["tickets"]], ["closed mine"])
+    def test_default_lists_only_active_and_filters_combine(self) -> None:
+        self.create(title="active mine", owner="Lin", repository="o/a")
+        self.create(title="active other", owner="Lay", repository="o/a")
+        self.create(title="archived mine", owner="Lin", repository="o/a")
+        self.board.update("NGR-3", expected_revision=1, writer="Lin", state="archived")
+        self.assertEqual([row["title"] for row in self.board.list()["tickets"]], ["active other", "active mine"])
+        self.assertEqual([row["title"] for row in self.board.list(state="archived")["tickets"]], ["archived mine"])
         self.assertEqual(len(self.board.list(state="all")["tickets"]), 3)
+        archived = self.board.get("NGR-3")
+        self.assertEqual(archived["state"], "archived")
+        self.assertEqual([item["revision"] for item in archived["history"]], [1, 2])
         mine = self.board.list(state="all", owner="Lin", repository="o/a")
-        self.assertEqual([row["title"] for row in mine["tickets"]], ["closed mine", "open mine"])
+        self.assertEqual([row["title"] for row in mine["tickets"]], ["archived mine", "active mine"])
         self.assertEqual(mine["tickets"][0]["owner"], "Lin")
         self.assertEqual(self.board.list(repository="o/b")["tickets"], [])
         self.assertTicketError("invalid_argument", self.board.list, state="memo")

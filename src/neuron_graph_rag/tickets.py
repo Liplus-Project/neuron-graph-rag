@@ -20,9 +20,9 @@ from .storage import SQLiteStore
 
 PAGE_SIZE = 20
 MAX_HOPS = 32
-TICKET_STATES = ("open", "closed")
+TICKET_STATES = ("active", "archived")
 LINK_TYPES = ("depends_on", "supersedes", "failed_approach", "previously_solved", "similar")
-STATE_FILTERS = ("open", "closed", "all")
+STATE_FILTERS = ("active", "archived", "all")
 SORT_ORDERS = ("newest", "updated", "review_by", "relevance")
 DIRECTIONS = ("outgoing", "incoming", "both")
 
@@ -97,7 +97,7 @@ class TicketBoard:
     @staticmethod
     def _state(value: Any) -> str:
         if value not in TICKET_STATES:
-            raise TicketError("invalid_argument", "state must be open or closed")
+            raise TicketError("invalid_argument", "state must be active or archived")
         return value
 
     @staticmethod
@@ -232,7 +232,7 @@ class TicketBoard:
         title: str,
         body: str,
         writer: str,
-        state: str = "open",
+        state: str = "active",
         review_by: str | None = None,
         owner: str | None = None,
         repository: str | None = None,
@@ -476,7 +476,7 @@ class TicketBoard:
     def list(
         self,
         *,
-        state: str = "open",
+        state: str = "active",
         due: bool = False,
         as_of: str | None = None,
         owner: str | None = None,
@@ -486,7 +486,7 @@ class TicketBoard:
         page: int = 1,
     ) -> dict[str, Any]:
         if state not in STATE_FILTERS:
-            raise TicketError("invalid_argument", "state must be open, closed, or all")
+            raise TicketError("invalid_argument", "state must be active, archived, or all")
         if sort not in SORT_ORDERS:
             raise TicketError("invalid_argument", "sort must be newest, updated, review_by, or relevance")
         if not isinstance(due, bool):
