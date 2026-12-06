@@ -2,7 +2,7 @@
 
 ## 目的
 
-`NeuronGraphRAG.search()` が検索したい肯定条件と、最終結果へ含めない明示的な除外条件を分離する。BM25、dense retrieval、graph propagation、fusion、precision control のどの経路から候補が来ても、同じ最終境界で除外を適用する。
+`NeuronTicketsLibrary.search()` が検索したい肯定条件と、最終結果へ含めない明示的な除外条件を分離する。BM25、dense retrieval、graph propagation、fusion、precision control のどの経路から候補が来ても、同じ最終境界で除外を適用する。
 
 ## Query contract
 

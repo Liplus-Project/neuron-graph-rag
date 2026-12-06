@@ -9,14 +9,14 @@ import subprocess
 import time
 from pathlib import Path
 
-from neuron_graph_rag.cpu_shortlist_retrieval import (
+from neuron_tickets_library.cpu_shortlist_retrieval import (
     CpuShortlistRetriever,
     LocalPinnedE5,
     LocalPinnedV2M3,
     SearchTimeout,
     _peak_rss_bytes,
 )
-from neuron_graph_rag.models import DocumentNode
+from neuron_tickets_library.models import DocumentNode
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tests/fixtures/cpu_shortlist_benchmark_v3.json"

@@ -4,16 +4,16 @@ NVIDIA GPU を持つ利用者が、E5 の CPU cache と v2-m3 の CUDA 再順位
 
 ## 準備
 
-NGR の通常 wheel には CUDA 依存と model weights は入らない。GPU 対応 PyTorch は OS、driver、CUDA wheel の組み合わせに合うものを [PyTorch の公式手順](https://pytorch.org/get-started/locally/) で別環境に導入する。E5 に必要な `numpy`、`onnxruntime`、`tokenizers` と、v2-m3 に必要な `transformers` もその環境に導入する。CUDA が PyTorch で利用可能か `python -c "import torch; print(torch.cuda.is_available())"` で確認する。
+NTL の通常 wheel には CUDA 依存と model weights は入らない。GPU 対応 PyTorch は OS、driver、CUDA wheel の組み合わせに合うものを [PyTorch の公式手順](https://pytorch.org/get-started/locally/) で別環境に導入する。E5 に必要な `numpy`、`onnxruntime`、`tokenizers` と、v2-m3 に必要な `transformers` もその環境に導入する。CUDA が PyTorch で利用可能か `python -c "import torch; print(torch.cuda.is_available())"` で確認する。
 
 モデルは自動取得しない。[CPU guide](cpu-shortlist-retrieval.md) の明示 download と hash 確認手順で、E5 revision `614241f622f53c4eeff9890bdc4f31cfecc418b3` と v2-m3 revision `953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e` のローカル snapshot を用意する。実測の再現には[固定 manifest](../../tests/fixtures/cpu_shortlist_benchmark_v3.json)に記載された E5 ONNX / tokenizer と v2-m3 weights / tokenizer の SHA-256 照合も必要。API はファイル hash を検査しない。
 
 ## 選択と検索
 
 ```python
-from neuron_graph_rag.engine import NeuronGraphRAG
-from neuron_graph_rag.cpu_shortlist_retrieval import LocalPinnedE5
-from neuron_graph_rag.cuda_shortlist_retrieval import (
+from neuron_tickets_library.engine import NeuronTicketsLibrary
+from neuron_tickets_library.cpu_shortlist_retrieval import LocalPinnedE5
+from neuron_tickets_library.cuda_shortlist_retrieval import (
     CudaShortlistRetriever,
     LocalPinnedCudaV2M3,
     attach_cuda_shortlist_retriever,
@@ -25,7 +25,7 @@ retriever = CudaShortlistRetriever(
     LocalPinnedCudaV2M3(r"C:\models\v2-m3\<revision>"),
 )
 try:
-    with NeuronGraphRAG("documents.db") as engine:
+    with NeuronTicketsLibrary("documents.db") as engine:
         attach_cuda_shortlist_retriever(engine, retriever)
         engine.add_document("refund", "返金は購入から30日以内に申請できます。")
         receipt = engine.update_cuda_shortlist_cache()

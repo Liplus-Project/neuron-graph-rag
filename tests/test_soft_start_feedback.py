@@ -8,9 +8,9 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from neuron_graph_rag import FeedbackLedger, SourceUseEvent
-from neuron_graph_rag.config_provenance import effective_config_provenance
-from neuron_graph_rag.evidence_feedback import EngineConfig, NeuronGraphRAG
+from neuron_tickets_library import FeedbackLedger, SourceUseEvent
+from neuron_tickets_library.config_provenance import effective_config_provenance
+from neuron_tickets_library.evidence_feedback import EngineConfig, NeuronTicketsLibrary
 
 
 def _config(*, sibling_ratio: float = 0.0, soft_ratio: float = 0.25) -> EngineConfig:
@@ -27,7 +27,7 @@ def _config(*, sibling_ratio: float = 0.0, soft_ratio: float = 0.25) -> EngineCo
     )
 
 
-def _populate(engine: NeuronGraphRAG) -> None:
+def _populate(engine: NeuronTicketsLibrary) -> None:
     engine.add_document("source", "alpha lexical source")
     engine.add_document("target", "distant relation target")
     engine.add_document("sibling", "uncredited sibling")
@@ -38,7 +38,7 @@ def _populate(engine: NeuronGraphRAG) -> None:
     engine.add_edge("other-source", "other-target", "isolated", weight=0.8)
 
 
-def _used_relation(engine: NeuronGraphRAG, index: int) -> tuple[FeedbackLedger, str, object]:
+def _used_relation(engine: NeuronTicketsLibrary, index: int) -> tuple[FeedbackLedger, str, object]:
     ledger = FeedbackLedger(engine)
     trace = engine.search_channels("alpha", limit=5, now=1_000.0 + index).relation
     receipt = ledger.record_source_use(
@@ -99,7 +99,7 @@ class SoftStartFeedbackTest(unittest.TestCase):
             )
 
     def test_used_provisional_then_confirmed_remainder_and_decay(self) -> None:
-        with NeuronGraphRAG(config=_config(sibling_ratio=1.0)) as engine:
+        with NeuronTicketsLibrary(config=_config(sibling_ratio=1.0)) as engine:
             _populate(engine)
             target_initial = engine.store.edge("source", "target", "supports")
             sibling_initial = engine.store.edge("source", "sibling", "supports")
@@ -158,7 +158,7 @@ class SoftStartFeedbackTest(unittest.TestCase):
             )
 
     def test_duplicates_negative_outcomes_and_nonrelation_paths_are_nonmutating(self) -> None:
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             ledger, trace_id, used = _used_relation(engine, 1)
             replay = ledger.record_source_use(
@@ -207,11 +207,11 @@ class SoftStartFeedbackTest(unittest.TestCase):
     def test_restart_migration_and_atomic_failures(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "soft-start.sqlite"
-            with NeuronGraphRAG(database) as legacy:
+            with NeuronTicketsLibrary(database) as legacy:
                 _populate(legacy)
                 _, legacy_trace_id, _ = _used_relation(legacy, 0)
                 before = legacy.store.list_edges()
-            with NeuronGraphRAG(database, config=_config()) as engine:
+            with NeuronTicketsLibrary(database, config=_config()) as engine:
                 self.assertEqual(engine.store.list_edges(), before)
                 legacy_confirmation = FeedbackLedger(engine).record_outcome(
                     legacy_trace_id,
@@ -287,7 +287,7 @@ class SoftStartFeedbackTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "soft-start-restart.sqlite"
             config = _config()
-            with NeuronGraphRAG(database, config=config) as engine:
+            with NeuronTicketsLibrary(database, config=config) as engine:
                 _populate(engine)
                 ledger, trace_id, _ = _used_relation(engine, 1)
                 first = ledger.record_outcome(
@@ -298,7 +298,7 @@ class SoftStartFeedbackTest(unittest.TestCase):
                     idempotency_key="soft-persisted-first",
                 )
                 self.assertEqual(first.confirmations[0].confirmation_count, 1)
-            with NeuronGraphRAG(database, config=config) as reopened:
+            with NeuronTicketsLibrary(database, config=config) as reopened:
                 ledger, trace_id, _ = _used_relation(reopened, 2)
                 second = ledger.record_outcome(
                     trace_id,
@@ -321,7 +321,7 @@ class SoftStartFeedbackTest(unittest.TestCase):
                 soft_start_feedback_ratio=0.25,
                 confirmation_decay_ratio=0.5,
             )
-            with NeuronGraphRAG(config=capped) as engine:
+            with NeuronTicketsLibrary(config=capped) as engine:
                 _populate(engine)
                 ledger, trace_id, used = _used_relation(engine, 1)
                 after_used = engine.store.edge("source", "target", "supports").weight

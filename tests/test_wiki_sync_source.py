@@ -21,7 +21,7 @@ INDEX = DOCS / "Decision-Structure.md"
 BOUNDARY = "**判断構造**"
 # _Footer is navigation infrastructure; the Decision-Structure row heads the Wiki-only tail.
 NOT_IN_HEAD = {"_Footer", "Decision-Structure"}
-WIKI_URL = "https://github.com/Liplus-Project/neuron-graph-rag/wiki/"
+WIKI_URL = "https://github.com/Liplus-Project/neuron-tickets-library/wiki/"
 
 MARKDOWN_LINK = re.compile(r"\]\(([^)\s]+)\)")
 NATIVE_LINK = re.compile(r"\[\[([^\]]+)\]\]")

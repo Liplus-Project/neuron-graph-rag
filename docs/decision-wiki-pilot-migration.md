@@ -2,7 +2,7 @@
 
 ## Boundary
 
-This pilot imports only entries enumerated by each repository-owned `Decision-Structure.md` index. By default the tool reads the mirror in each Wiki clone; `--liplus-index` and `--ngr-index` select an explicit canonical index when the mirror is behind its repository. Unclassified Wiki pages are not discovered or imported. The Wiki clones, existing search databases, and frozen feedback experiment databases remain read-only. The pilot database is a disposable, dedicated SQLite file and does not switch the source-of-truth boundary.
+This pilot imports only entries enumerated by each repository-owned `Decision-Structure.md` index. By default the tool reads the mirror in each Wiki clone; `--liplus-index` and `--ntl-index` select an explicit canonical index when the mirror is behind its repository. Unclassified Wiki pages are not discovered or imported. The Wiki clones, existing search databases, and frozen feedback experiment databases remain read-only. The pilot database is a disposable, dedicated SQLite file and does not switch the source-of-truth boundary.
 
 Each stable identity is `<repository-name>:<slug>`, so equal slugs in different repositories do not collide. Provenance retains the full page body, page SHA-256, repository, Wiki URL, source index state, and exact Wiki commit. The import accepts `supersedes`, `depends on`, `conflicts with`, `refines`, and `informs`; spaces are normalized to underscores in SQLite relation identifiers. The label `relates to` is imported as `informs`, directed from the page that writes the edge to its target. The target-first form (`` `target-slug` に **depends on** ``, bold or plain label) is read as an edge to that slug in the same repository.
 
@@ -15,8 +15,8 @@ Run from the repository root with clean, independently acquired Wiki clones and 
 ```powershell
 python tools/import_decision_wikis.py `
   --liplus-wiki C:\path\to\liplus-language.wiki `
-  --ngr-wiki C:\path\to\neuron-graph-rag.wiki `
-  --ngr-index C:\path\to\neuron-graph-rag\docs\Decision-Structure.md `
+  --ntl-wiki C:\path\to\neuron-tickets-library.wiki `
+  --ntl-index C:\path\to\neuron-tickets-library\docs\Decision-Structure.md `
   --database C:\path\to\pilot\decisions.sqlite `
   --export C:\path\to\pilot\decisions.export.json `
   --backup C:\path\to\pilot\decisions.backup.sqlite `
@@ -27,4 +27,4 @@ The command refuses to overwrite any output. It builds all four outputs under te
 
 The committed `decision-wiki-pilot-manifest.json` records the completed pilot without committing the SQLite binary, backup, export, or Wiki clones.
 
-Later Wiki changes are applied to an existing store by the [incremental import](https://github.com/Liplus-Project/neuron-graph-rag/blob/main/docs/specifications/decision-wiki-incremental-import.md), not by re-running this pilot.
+Later Wiki changes are applied to an existing store by the [incremental import](https://github.com/Liplus-Project/neuron-tickets-library/blob/main/docs/specifications/decision-wiki-incremental-import.md), not by re-running this pilot.

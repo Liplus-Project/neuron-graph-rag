@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This spike checks whether NGR can remain a replacement candidate for the
+This spike checks whether NTL can remain a replacement candidate for the
 smallest read-only GitHub search path. It does not claim production parity with
 `github-rag-mcp`.
 
@@ -11,9 +11,9 @@ The experiment has three separable boundaries:
 1. `tools/acquire_github_snapshot.py` reads selected files from one public
    GitHub repository through `GET` requests, resolves the requested ref to a
    commit SHA, and writes a reviewable pinned snapshot.
-2. `neuron_graph_rag.github_source` is the source adapter. It accepts that
-   snapshot and upserts documents and provenance into a local NGR index. The
-   NGR engine has no GitHub client or GitHub-specific retrieval path.
+2. `neuron_tickets_library.github_source` is the source adapter. It accepts that
+   snapshot and upserts documents and provenance into a local NTL index. The
+   NTL engine has no GitHub client or GitHub-specific retrieval path.
 3. `tools/run_github_rag_compatibility.py` searches the local index and can
 compare its source URLs and explanations with a preserved `search`
 output from github-rag-mcp. It never calls the production service itself.
@@ -61,9 +61,9 @@ The result contains, for each fixed query:
 
 - the frozen github-rag-mcp `search` raw result, input filters, source URLs, and provenance,
   when a capture is supplied;
-- NGR rank, source URL, node ID, and `SearchHit.explain()` rationale;
+- NTL rank, source URL, node ID, and `SearchHit.explain()` rationale;
 - whether a captured source identity (repository and path, while retaining the
-  original source URLs) is present in NGR's result set; and
+  original source URLs) is present in NTL's result set; and
 - the changed paths and reindexed node IDs after one source update.
 
 The runner reports exactly one bounded conclusion:
@@ -77,10 +77,10 @@ The runner reports exactly one bounded conclusion:
 
 ## Boundaries and missing functionality
 
-This is not a production replacement. NGR still lacks GitHub issue, pull
+This is not a production replacement. NTL still lacks GitHub issue, pull
 request, review, release, comment, and commit-diff acquisition; GitHub
 authentication; webhooks and polling; vector infrastructure; reranking; MCP
-transport; authentication; and remote deployment. The default NGR API and the
+transport; authentication; and remote deployment. The default NTL API and the
 github-rag-mcp production service are unchanged.
 
 ## Successor boundary

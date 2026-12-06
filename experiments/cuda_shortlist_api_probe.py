@@ -12,11 +12,11 @@ import platform
 import time
 from pathlib import Path
 
-from neuron_graph_rag.cpu_shortlist_retrieval import LocalPinnedE5
-from neuron_graph_rag.cuda_shortlist_retrieval import (
+from neuron_tickets_library.cpu_shortlist_retrieval import LocalPinnedE5
+from neuron_tickets_library.cuda_shortlist_retrieval import (
     CudaShortlistRetriever, LocalPinnedCudaV2M3, attach_cuda_shortlist_retriever,
 )
-from neuron_graph_rag.engine import NeuronGraphRAG
+from neuron_tickets_library.engine import NeuronTicketsLibrary
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "tests/fixtures/cpu_shortlist_benchmark_v3.json"
@@ -69,7 +69,7 @@ def main() -> None:
         LocalPinnedCudaV2M3(args.reranker_snapshot),
     )
     cases = []
-    with NeuronGraphRAG(":memory:") as engine:
+    with NeuronTicketsLibrary(":memory:") as engine:
         attach_cuda_shortlist_retriever(engine, retriever)
         for row in corpus["documents"]:
             engine.add_document(

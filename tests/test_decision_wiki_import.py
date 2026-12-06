@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from neuron_graph_rag import NeuronGraphRAG
-from neuron_graph_rag.decision_wiki_import import (
+from neuron_tickets_library import NeuronTicketsLibrary
+from neuron_tickets_library.decision_wiki_import import (
     DecisionWikiImportError,
     WikiSource,
     build_payload,
@@ -118,7 +118,7 @@ class DecisionWikiImportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             payload = {
-                "format": "ngr-judgment-graph/v1",
+                "format": "ntl-judgment-graph/v1",
                 "judgments": [{
                     "judgment_id": "one:a", "revision": 1, "statement": "A",
                     "rationale": "Reason", "provenance": {"source": "wiki"},
@@ -127,7 +127,7 @@ class DecisionWikiImportTests(unittest.TestCase):
             }
             destination = root / "pilot.sqlite"
             import_atomically(destination, payload)
-            with NeuronGraphRAG(destination) as engine:
+            with NeuronTicketsLibrary(destination) as engine:
                 first = deterministic_json(engine.judgments.export())
                 second = deterministic_json(engine.judgments.export())
             self.assertEqual(first, second)
@@ -136,7 +136,7 @@ class DecisionWikiImportTests(unittest.TestCase):
                 import_atomically(destination, payload)
             self.assertEqual(destination.read_bytes(), before)
             broken = root / "broken.sqlite"
-            invalid = {"format": "ngr-judgment-graph/v1", "judgments": [{"judgment_id": "bad"}]}
+            invalid = {"format": "ntl-judgment-graph/v1", "judgments": [{"judgment_id": "bad"}]}
             with self.assertRaises(Exception):
                 import_atomically(broken, invalid)
             self.assertFalse(broken.exists())

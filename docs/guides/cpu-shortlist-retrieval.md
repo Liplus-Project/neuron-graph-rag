@@ -6,7 +6,7 @@ CPUだけで文書を絞り込み、E5とv2-m3 rerankerで順位を付ける明�
 
 ## 準備
 
-Python 3.11の環境でNGRと、実測に使用した依存版をインストールする。既にこれらの依存がある環境を使うなら、新しいvenvは不要。以下はPowerShellでの新規環境の例である。
+Python 3.11の環境でNTLと、実測に使用した依存版をインストールする。既にこれらの依存がある環境を使うなら、新しいvenvは不要。以下はPowerShellでの新規環境の例である。
 
 ```powershell
 uv venv .cpu-shortlist-env --python 3.11
@@ -16,7 +16,7 @@ uv pip install --python .cpu-shortlist-env/Scripts/python.exe -e . "numpy==2.4.6
 モデルは自動取得しない。既にあるsnapshotを共有してもよい。取得が必要な場合だけ、次の**明示操作**を一度実行し、表示された `e5` と `v2-m3` のsnapshot pathを控える。モデルのコピーを実験フォルダごとに作る必要はない。
 
 ```powershell
-.cpu-shortlist-env/Scripts/python.exe -c "import sys; from neuron_graph_rag.cpu_shortlist_retrieval import download_cpu_shortlist_models; print(download_cpu_shortlist_models(sys.argv[1]))" "$env:LOCALAPPDATA\NeuronGraphRAG\models"
+.cpu-shortlist-env/Scripts/python.exe -c "import sys; from neuron_tickets_library.cpu_shortlist_retrieval import download_cpu_shortlist_models; print(download_cpu_shortlist_models(sys.argv[1]))" "$env:LOCALAPPDATA\NeuronTicketsLibrary\models"
 ```
 
 `LocalPinnedE5` は指定されたsnapshotの `onnx/model.onnx` と `tokenizer.json`、`LocalPinnedV2M3` は `model.safetensors`、`config.json`、`tokenizer.json` を読む。**実測と同じモデルとして使う前に**、次の4ファイルのSHA-256を[固定manifest](../../tests/fixtures/cpu_shortlist_benchmark_v3.json)と照合する。API自体はローカルファイルの内容ハッシュを検査しないため、異なるsnapshotを指定しても自動検出されない。モデル取得も推論もAPIを明示的に呼ぶまで始まらない。
@@ -32,18 +32,18 @@ Get-FileHash -Algorithm SHA256 (Join-Path $v2m3 'tokenizer.json')
 
 ## 検索する
 
-次の例のsnapshot pathを、上で表示されたパスか既存の共有snapshotへ置き換える。`shortlist.db` はE5索引用のSQLiteで、次回起動時も再利用できる。文書は通常のNGR databaseへ登録し、検索前にcacheを更新する。既存cacheと文書・モデル・構造化規則が一致しなければ明示的に失敗する。
+次の例のsnapshot pathを、上で表示されたパスか既存の共有snapshotへ置き換える。`shortlist.db` はE5索引用のSQLiteで、次回起動時も再利用できる。文書は通常のNTL databaseへ登録し、検索前にcacheを更新する。既存cacheと文書・モデル・構造化規則が一致しなければ明示的に失敗する。
 
 ```python
 from pathlib import Path
 
-from neuron_graph_rag.cpu_shortlist_retrieval import (
+from neuron_tickets_library.cpu_shortlist_retrieval import (
     CpuShortlistRetriever,
     LocalPinnedE5,
     LocalPinnedV2M3,
     attach_cpu_shortlist_retriever,
 )
-from neuron_graph_rag.engine import NeuronGraphRAG
+from neuron_tickets_library.engine import NeuronTicketsLibrary
 
 e5_snapshot = Path(r"ここをE5のsnapshot pathに置き換える")
 v2_m3_snapshot = Path(r"ここをv2-m3のsnapshot pathに置き換える")
@@ -53,7 +53,7 @@ retriever = CpuShortlistRetriever(
     LocalPinnedV2M3(v2_m3_snapshot, threads=4),
 )
 
-with NeuronGraphRAG("documents.db") as engine:
+with NeuronTicketsLibrary("documents.db") as engine:
     attach_cpu_shortlist_retriever(engine, retriever)
     engine.add_document("refund", "返金は購入から30日以内に申請できます。", metadata={"path": "docs/refund.md"})
     engine.add_document("shipping", "配送には通常3営業日かかります。", metadata={"path": "docs/shipping.md"})

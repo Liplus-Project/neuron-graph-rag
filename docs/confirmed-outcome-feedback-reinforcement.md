@@ -2,7 +2,7 @@
 
 ## 目的と既定境界
 
-この文書は、永続 relation reinforcement を source の `used` ではなく後続の `confirmed` outcome へ接続する default-off candidate の正本である。candidate は `neuron_graph_rag.evidence_feedback.EngineConfig` で次の二値を同時に明示した時だけ有効になる。
+この文書は、永続 relation reinforcement を source の `used` ではなく後続の `confirmed` outcome へ接続する default-off candidate の正本である。candidate は `neuron_tickets_library.evidence_feedback.EngineConfig` で次の二値を同時に明示した時だけ有効になる。
 
 ```python
 EngineConfig(
@@ -11,7 +11,7 @@ EngineConfig(
 )
 ```
 
-`confirmation_decay_ratio` は `0 < r < 1` を満たす有限値でなければならない。flag なしの ratio、ratio なしの flag は拒否する。package root と `neuron_graph_rag.engine` の class identity、`SQLiteStore.apply_success_feedback` の既存契約、MCP と library の既定値、ローカル q3/s1 deployment は変更しない。
+`confirmation_decay_ratio` は `0 < r < 1` を満たす有限値でなければならない。flag なしの ratio、ratio なしの flag は拒否する。package root と `neuron_tickets_library.engine` の class identity、`SQLiteStore.apply_success_feedback` の既存契約、MCP と library の既定値、ローカル q3/s1 deployment は変更しない。
 
 ## Trigger と credit assignment
 
@@ -58,7 +58,7 @@ idempotency replay は保存済み receipt をそのまま返す。同じ trace 
 local stdio server では flag と ratio を組にして明示する。
 
 ```bash
-neuron-graph-rag-mcp \
+neuron-tickets-library-mcp \
   --database /absolute/path/to/knowledge.db \
   --confirmed-outcome-reinforcement \
   --confirmation-decay-ratio 0.5
@@ -89,7 +89,7 @@ source-use state、policy marker、provisional edge update、soft-start audit、
 local stdio server では次のように起動する。
 
 ```bash
-neuron-graph-rag-mcp \
+neuron-tickets-library-mcp \
   --database /absolute/path/to/knowledge.db \
   --soft-start-feedback-reinforcement \
   --soft-start-feedback-ratio 0.25 \
@@ -109,6 +109,6 @@ soft-start も同じ adoption boundary に従う。既存 #89 / PR #99 とその
 - [Evidence-gated local feedback reinforcement](evidence-gated-local-feedback-reinforcement.md)
 - [Optional MCP feedback interface](optional-mcp-interface.md)
 - [Decision Structure](Decision-Structure.md)
-- [Issue #81](https://github.com/Liplus-Project/neuron-graph-rag/issues/81)
-- [Issue #100](https://github.com/Liplus-Project/neuron-graph-rag/issues/100)
-- [Soft-start feedback reinforcement decision](https://github.com/Liplus-Project/neuron-graph-rag/wiki/soft-start-feedback-reinforcement)
+- [Issue #81](https://github.com/Liplus-Project/neuron-tickets-library/issues/81)
+- [Issue #100](https://github.com/Liplus-Project/neuron-tickets-library/issues/100)
+- [Soft-start feedback reinforcement decision](https://github.com/Liplus-Project/neuron-tickets-library/wiki/soft-start-feedback-reinforcement)

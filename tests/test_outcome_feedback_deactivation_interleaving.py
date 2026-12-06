@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import unittest
 
-from neuron_graph_rag import FeedbackLedger, SourceUseEvent
-from neuron_graph_rag.evidence_feedback import EngineConfig, NeuronGraphRAG
+from neuron_tickets_library import FeedbackLedger, SourceUseEvent
+from neuron_tickets_library.evidence_feedback import EngineConfig, NeuronTicketsLibrary
 
 
 def _use_relation(
-    engine: NeuronGraphRAG,
+    engine: NeuronTicketsLibrary,
     ledger: FeedbackLedger,
     *,
     node_id: str,
@@ -41,7 +41,7 @@ class OutcomeFeedbackDeactivationInterleavingTest(unittest.TestCase):
             confirmation_decay_ratio=0.5,
             outcome_driven_feedback_deactivation=True,
         )
-        with NeuronGraphRAG(config=config) as engine:
+        with NeuronTicketsLibrary(config=config) as engine:
             engine.add_document("source", "alpha lexical source")
             engine.add_document("first", "first relation target")
             engine.add_document("second", "second relation target")

@@ -48,7 +48,7 @@ jobs:
           $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
           $found = & $vswhere -latest -products Microsoft.VisualStudio.Product.Community -property installationPath
           if ($LASTEXITCODE -or $found -ne $installRoot) { throw 'Visual Studio Community installation was not registered at the expected path' }
-          "NGR_VC_REDIST_INSTALLATION=$installRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "NTL_VC_REDIST_INSTALLATION=$installRoot" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Build frozen package and per-user installer
         shell: pwsh
         run: ./packaging/windows/build.ps1 -Flavor '${{ matrix.flavor }}'
@@ -75,7 +75,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish_artifacts == true
         with:
-          name: ngr-windows-${{ matrix.flavor }}
+          name: ntl-windows-${{ matrix.flavor }}
           path: package-output/*
           if-no-files-found: error
 
@@ -91,7 +91,7 @@ jobs:
           python-version: '3.11'
       - uses: actions/download-artifact@v4
         with:
-          pattern: ngr-windows-*
+          pattern: ntl-windows-*
           path: package-artifacts
           merge-multiple: false
       - name: Verify matching version and SHA-256 for both installers

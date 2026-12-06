@@ -8,10 +8,10 @@ import unittest
 from contextlib import closing, redirect_stderr, redirect_stdout
 from pathlib import Path
 
-from neuron_graph_rag import EngineConfig, FeedbackLedger, NeuronGraphRAG, SourceUseEvent
-from neuron_graph_rag import evidence_feedback
-from neuron_graph_rag.cli import expire_nodes, main as cli_main
-from neuron_graph_rag.cpu_shortlist_retrieval import (
+from neuron_tickets_library import EngineConfig, FeedbackLedger, NeuronTicketsLibrary, SourceUseEvent
+from neuron_tickets_library import evidence_feedback
+from neuron_tickets_library.cli import expire_nodes, main as cli_main
+from neuron_tickets_library.cpu_shortlist_retrieval import (
     E5_MODEL_ID,
     E5_REVISION,
     RERANKER_MODEL_ID,
@@ -20,7 +20,7 @@ from neuron_graph_rag.cpu_shortlist_retrieval import (
     CpuShortlistRetriever,
     attach_cpu_shortlist_retriever,
 )
-from neuron_graph_rag.storage import SQLiteStore
+from neuron_tickets_library.storage import SQLiteStore
 
 DAY = 86_400.0
 NODE_TABLES = (
@@ -44,7 +44,7 @@ def _config() -> EngineConfig:
     )
 
 
-def _populate(engine: NeuronGraphRAG, *, now: float) -> None:
+def _populate(engine: NeuronTicketsLibrary, *, now: float) -> None:
     engine.add_document("hub", "alpha hub fact", now=now)
     engine.add_document("kept", "bravo kept fact", now=now)
     engine.add_document("stale", "zulu stale fact", now=now)
@@ -74,7 +74,7 @@ class FakeReranker:
 
 class NodeUsageClockTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.engine = NeuronGraphRAG(config=_config())
+        self.engine = NeuronTicketsLibrary(config=_config())
         _populate(self.engine, now=1_000.0)
 
     def tearDown(self) -> None:
@@ -134,7 +134,7 @@ class NodeUsageClockTest(unittest.TestCase):
         self.assertEqual(self.engine.store.node_usage("kept")["last_used_at"], 2_200.0)
 
     def test_confirmed_only_policy_used_stage_updates_last_used(self) -> None:
-        with evidence_feedback.NeuronGraphRAG(
+        with evidence_feedback.NeuronTicketsLibrary(
             config=evidence_feedback.EngineConfig(
                 sparse_weight=1.0,
                 dense_weight=0.0,
@@ -158,7 +158,7 @@ class NodeUsageClockTest(unittest.TestCase):
             self.assertEqual(engine.store.node_usage("kept")["last_used_at"], 2_300.0)
 
     def test_soft_start_policy_used_stage_updates_last_used(self) -> None:
-        with evidence_feedback.NeuronGraphRAG(
+        with evidence_feedback.NeuronTicketsLibrary(
             config=evidence_feedback.EngineConfig(
                 sparse_weight=1.0,
                 dense_weight=0.0,
@@ -185,7 +185,7 @@ class NodeUsageClockTest(unittest.TestCase):
 
 class NodeExpiryTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.engine = NeuronGraphRAG(config=_config())
+        self.engine = NeuronTicketsLibrary(config=_config())
         _populate(self.engine, now=0.0)
         trace = self.engine.search("alpha bravo", limit=3, now=20 * DAY)
         self.engine.record_success(trace.trace_id, ["kept", "hub"], now=20 * DAY)
@@ -357,7 +357,7 @@ class ExpireNodesCliTest(unittest.TestCase):
     def test_cli_dry_run_then_delete_on_explicit_database(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "knowledge.db"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 engine.add_document("old", "old fact", now=0.0)
                 engine.add_document("fresh", "fresh fact")
             dry = expire_nodes(str(database), 30, dry_run=True, home=directory)
@@ -371,7 +371,7 @@ class ExpireNodesCliTest(unittest.TestCase):
                 )
             self.assertEqual(code, 0)
             self.assertEqual(json.loads(output.getvalue())["expired_count"], 1)
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 self.assertEqual(
                     [node.node_id for node in engine.store.list_nodes()], ["fresh"]
                 )

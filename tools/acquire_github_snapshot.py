@@ -18,7 +18,7 @@ API_ROOT = "https://api.github.com"
 def github_get(path: str) -> dict[str, Any]:
     headers = {
         "Accept": "application/vnd.github+json",
-        "User-Agent": "neuron-graph-rag-read-only-snapshot",
+        "User-Agent": "neuron-tickets-library-read-only-snapshot",
     }
     token = os.environ.get("GITHUB_TOKEN")
     if token:

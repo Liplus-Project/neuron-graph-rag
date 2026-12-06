@@ -8,8 +8,8 @@ from pathlib import Path
 from typing import Any, Mapping, Sequence
 from urllib.parse import urlparse
 
-from neuron_graph_rag import EngineConfig, NeuronGraphRAG
-from neuron_graph_rag.github_source import (
+from neuron_tickets_library import EngineConfig, NeuronTicketsLibrary
+from neuron_tickets_library.github_source import (
     GitHubSnapshot,
     changed_paths,
     index_github_snapshot,
@@ -36,7 +36,7 @@ def run_compatibility(
         use_dense_retrieval=False,
         use_graph_propagation=False,
     )
-    with NeuronGraphRAG(config=config) as engine:
+    with NeuronTicketsLibrary(config=config) as engine:
         receipt = index_github_snapshot(engine, snapshot)
         comparisons = [
             _compare_case(engine, case, capture[case["id"]], snapshot.repository)
@@ -160,7 +160,7 @@ def _read_github_rag_mcp_capture(
 
 
 def _compare_case(
-    engine: NeuronGraphRAG,
+    engine: NeuronTicketsLibrary,
     case: Mapping[str, str],
     captured: Mapping[str, Any] | None = None,
     repository: str = "",
@@ -180,7 +180,7 @@ def _compare_case(
     result: dict[str, Any] = {
         "id": case["id"],
         "query": case["query"],
-        "ngr": {"hits": hits},
+        "ngr": {"hits": hits},  # recorded evidence key (#361: kept)
     }
     if captured is None:
         result["github_rag_mcp"] = {"captured": False}
@@ -205,7 +205,7 @@ def _source_identity(url: str, repository: str) -> str | None:
 
 
 def _update_followup(
-    engine: NeuronGraphRAG,
+    engine: NeuronTicketsLibrary,
     snapshot: GitHubSnapshot,
     updated_snapshot_path: str | Path | None,
 ) -> dict[str, Any]:

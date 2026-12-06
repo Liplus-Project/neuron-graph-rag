@@ -9,14 +9,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from neuron_graph_rag.cpu_shortlist_retrieval import E5_MODEL_ID, E5_REVISION
-from neuron_graph_rag.cuda_shortlist_retrieval import (
+from neuron_tickets_library.cpu_shortlist_retrieval import E5_MODEL_ID, E5_REVISION
+from neuron_tickets_library.cuda_shortlist_retrieval import (
     CudaShortlistRetriever,
     CudaUnavailableError,
     LocalPinnedCudaV2M3,
     attach_cuda_shortlist_retriever,
 )
-from neuron_graph_rag.engine import NeuronGraphRAG
+from neuron_tickets_library.engine import NeuronTicketsLibrary
 
 
 class FakeE5:
@@ -33,7 +33,7 @@ class FakeE5:
 class CudaShortlistTests(unittest.TestCase):
     def test_import_and_construction_do_not_load_optional_modules(self):
         script = (
-            "from neuron_graph_rag.cuda_shortlist_retrieval import LocalPinnedCudaV2M3; "
+            "from neuron_tickets_library.cuda_shortlist_retrieval import LocalPinnedCudaV2M3; "
             "import sys; backend=LocalPinnedCudaV2M3('missing'); "
             "assert backend._runtime is None and 'torch' not in sys.modules "
             "and 'transformers' not in sys.modules"
@@ -46,7 +46,7 @@ class CudaShortlistTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory, patch.dict(sys.modules, {"torch": torch}):
             backend = LocalPinnedCudaV2M3(Path(directory) / "missing")
             retriever = CudaShortlistRetriever(Path(directory) / "cache.db", FakeE5(), backend)
-            with NeuronGraphRAG(":memory:") as engine:
+            with NeuronTicketsLibrary(":memory:") as engine:
                 original_search = engine.search
                 attach_cuda_shortlist_retriever(engine, retriever)
                 engine.add_document("a", "target document")

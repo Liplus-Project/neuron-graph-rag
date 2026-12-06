@@ -1,18 +1,18 @@
-# Neuron Graph RAG Wiki
+# Neuron Tickets Library Wiki
 
-Neuron Graph RAG（NGR）は、ハイブリッド検索、型付き知識グラフ、決定論的な活性伝播、成功フィードバックを、一つの観測可能な RAG パイプラインとして検証するプロジェクトです。現段階は MVP であり、実運用での有効性はまだ検証されていません。
+Neuron Tickets Library（NTL）は、ハイブリッド検索、型付き知識グラフ、決定論的な活性伝播、成功フィードバックを、一つの観測可能な RAG パイプラインとして検証するプロジェクトです。現段階は MVP であり、実運用での有効性はまだ検証されていません。
 
 ## 入口
 
-- [プロジェクトリポジトリ](https://github.com/Liplus-Project/neuron-graph-rag)
-- [README](https://github.com/Liplus-Project/neuron-graph-rag/blob/main/README.md)
-- [Requirements](https://github.com/Liplus-Project/neuron-graph-rag/blob/main/docs/requirements.md)
+- [プロジェクトリポジトリ](https://github.com/Liplus-Project/neuron-tickets-library)
+- [README](https://github.com/Liplus-Project/neuron-tickets-library/blob/main/README.md)
+- [Requirements](https://github.com/Liplus-Project/neuron-tickets-library/blob/main/docs/requirements.md)
 
 ## 実験と契約
 
-- [Optional MCP feedback interface](https://github.com/Liplus-Project/neuron-graph-rag/blob/main/docs/optional-mcp-interface.md)
-- [D1 corpus fixture](https://github.com/Liplus-Project/neuron-graph-rag/blob/main/docs/d1-corpus-fixture.md)
-- [Real-corpus benchmark](https://github.com/Liplus-Project/neuron-graph-rag/blob/main/docs/real-corpus-benchmark.md)
-- [Evidence-gated local feedback reinforcement](https://github.com/Liplus-Project/neuron-graph-rag/blob/main/docs/evidence-gated-local-feedback-reinforcement.md)
+- [Optional MCP feedback interface](https://github.com/Liplus-Project/neuron-tickets-library/blob/main/docs/optional-mcp-interface.md)
+- [D1 corpus fixture](https://github.com/Liplus-Project/neuron-tickets-library/blob/main/docs/d1-corpus-fixture.md)
+- [Real-corpus benchmark](https://github.com/Liplus-Project/neuron-tickets-library/blob/main/docs/real-corpus-benchmark.md)
+- [Evidence-gated local feedback reinforcement](https://github.com/Liplus-Project/neuron-tickets-library/blob/main/docs/evidence-gated-local-feedback-reinforcement.md)
 
 Wiki には docs-owned の正本だけを同期します。Decision Structure entry と、サイドバーの判断構造 section は Wiki-only として、docs の同期対象から分離して維持します。サイドバーのナビゲーション部分は `docs/wiki/_Sidebar-head.md` から同期します。

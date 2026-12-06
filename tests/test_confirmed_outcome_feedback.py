@@ -7,8 +7,8 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from neuron_graph_rag import FeedbackLedger, SourceUseEvent
-from neuron_graph_rag.evidence_feedback import EngineConfig, NeuronGraphRAG
+from neuron_tickets_library import FeedbackLedger, SourceUseEvent
+from neuron_tickets_library.evidence_feedback import EngineConfig, NeuronTicketsLibrary
 
 
 def _config(*, sibling_ratio: float = 0.0) -> EngineConfig:
@@ -23,7 +23,7 @@ def _config(*, sibling_ratio: float = 0.0) -> EngineConfig:
     )
 
 
-def _populate(engine: NeuronGraphRAG) -> None:
+def _populate(engine: NeuronTicketsLibrary) -> None:
     engine.add_document("source", "alpha lexical source")
     engine.add_document("target", "distant relation target")
     engine.add_document("sibling", "uncredited sibling")
@@ -35,7 +35,7 @@ def _populate(engine: NeuronGraphRAG) -> None:
 
 
 def _used_relation(
-    engine: NeuronGraphRAG, event_index: int, *, node_id: str = "target"
+    engine: NeuronTicketsLibrary, event_index: int, *, node_id: str = "target"
 ) -> tuple[FeedbackLedger, str]:
     ledger = FeedbackLedger(engine)
     trace = engine.search_channels("alpha", limit=5, now=1_000.0 + event_index).relation
@@ -70,7 +70,7 @@ class ConfirmedOutcomeFeedbackTest(unittest.TestCase):
                 )
 
     def test_used_is_non_mutating_and_confirmations_diminish_per_edge(self) -> None:
-        with NeuronGraphRAG(config=_config(sibling_ratio=1.0)) as engine:
+        with NeuronTicketsLibrary(config=_config(sibling_ratio=1.0)) as engine:
             _populate(engine)
             target_initial = engine.store.edge("source", "target", "supports")
             sibling_initial = engine.store.edge("source", "sibling", "supports")
@@ -122,7 +122,7 @@ class ConfirmedOutcomeFeedbackTest(unittest.TestCase):
     def test_idempotency_same_trace_and_non_confirmed_outcomes_do_not_reinforce(
         self,
     ) -> None:
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             ledger, trace_id = _used_relation(engine, 1)
             before = engine.store.edge("source", "target", "supports")
@@ -165,7 +165,7 @@ class ConfirmedOutcomeFeedbackTest(unittest.TestCase):
             )
 
     def test_lexical_zero_hop_and_uncredited_nodes_do_not_change_edges(self) -> None:
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             ledger = FeedbackLedger(engine)
             channels = engine.search_channels("alpha", limit=5, now=1_000.0)
@@ -199,7 +199,7 @@ class ConfirmedOutcomeFeedbackTest(unittest.TestCase):
     def test_restart_migration_and_atomic_receipt_failure(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "confirmed.sqlite"
-            with NeuronGraphRAG(database, config=_config()) as engine:
+            with NeuronTicketsLibrary(database, config=_config()) as engine:
                 _populate(engine)
                 ledger, trace_id = _used_relation(engine, 1)
                 first = ledger.record_outcome(
@@ -211,7 +211,7 @@ class ConfirmedOutcomeFeedbackTest(unittest.TestCase):
                 )
                 self.assertEqual(first.confirmations[0].confirmation_count, 1)
 
-            with NeuronGraphRAG(database, config=_config()) as reopened:
+            with NeuronTicketsLibrary(database, config=_config()) as reopened:
                 ledger, trace_id = _used_relation(reopened, 2)
                 before = reopened.store.edge("source", "target", "supports")
                 second = ledger.record_outcome(
@@ -254,7 +254,7 @@ class ConfirmedOutcomeFeedbackTest(unittest.TestCase):
     ) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "legacy.sqlite"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 _populate(engine)
                 before = engine.store.list_edges()
             with closing(sqlite3.connect(database)) as connection:
@@ -263,7 +263,7 @@ class ConfirmedOutcomeFeedbackTest(unittest.TestCase):
                 connection.execute("DROP TABLE confirmed_source_uses")
                 connection.commit()
 
-            with NeuronGraphRAG(database, config=_config()) as migrated:
+            with NeuronTicketsLibrary(database, config=_config()) as migrated:
                 self.assertEqual(migrated.store.list_edges(), before)
                 self.assertEqual(migrated.store.count_confirmations(), 0)
                 ledger, trace_id = _used_relation(migrated, 1)
@@ -281,7 +281,7 @@ class ConfirmedOutcomeFeedbackTest(unittest.TestCase):
     ) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "policy-switch.sqlite"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 _populate(engine)
                 ledger = FeedbackLedger(engine)
                 trace = engine.search_channels("alpha", limit=5, now=1_000.0).relation
@@ -297,7 +297,7 @@ class ConfirmedOutcomeFeedbackTest(unittest.TestCase):
                 self.assertIsNotNone(used.feedback)
                 after_used = engine.store.edge("source", "target", "supports")
 
-            with NeuronGraphRAG(database, config=_config()) as candidate:
+            with NeuronTicketsLibrary(database, config=_config()) as candidate:
                 receipt = FeedbackLedger(candidate).record_outcome(
                     trace.trace_id,
                     ["target"],

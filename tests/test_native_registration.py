@@ -17,12 +17,12 @@ MCP_AVAILABLE = importlib.util.find_spec("mcp") is not None
 @unittest.skipUnless(MCP_AVAILABLE, "optional MCP SDK is not installed")
 class NativeRegistrationTest(unittest.TestCase):
     def setUp(self):
-        from neuron_graph_rag_mcp import native_registration
+        from neuron_tickets_library_mcp import native_registration
         self.registration = native_registration
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        home = patch.object(native_registration, "ngr_home", return_value=self.root / ".ngr")
+        home = patch.object(native_registration, "ntl_home", return_value=self.root / ".ntl")
         home.start()
         self.addCleanup(home.stop)
 
@@ -44,7 +44,7 @@ class NativeRegistrationTest(unittest.TestCase):
     def test_json_entry_preserves_other_private_values_and_requires_replacement_choice(self):
         path = self.root / "desktop.json"
         document = {"preferences": {"locale": "ja"}, "mcpServers": {
-            "other": {"env": {"PRIVATE": "do not display"}}, "ngr-shared": {"command": "old"}}}
+            "other": {"env": {"PRIVATE": "do not display"}}, "ntl-shared": {"command": "old"}}}
         path.write_text(json.dumps(document), encoding="utf-8")
         original = path.read_bytes()
         output = io.StringIO()
@@ -56,9 +56,9 @@ class NativeRegistrationTest(unittest.TestCase):
         result = json.loads(path.read_text())
         self.assertEqual(result["preferences"], document["preferences"])
         self.assertEqual(result["mcpServers"]["other"], document["mcpServers"]["other"])
-        self.assertEqual(result["mcpServers"]["ngr-shared"], {"command": sys.executable, "args": ["--shared"]})
+        self.assertEqual(result["mcpServers"]["ntl-shared"], {"command": sys.executable, "args": ["--shared"]})
         self.assertNotIn("do not display", output.getvalue())
-        self.assertEqual(next((self.root / ".ngr/backups/clients").iterdir()).read_bytes(), original)
+        self.assertEqual(next((self.root / ".ntl/backups/clients").iterdir()).read_bytes(), original)
 
     def test_codex_forwards_environment_names_and_preserves_all_other_settings(self):
         import tomllib
@@ -69,9 +69,9 @@ class NativeRegistrationTest(unittest.TestCase):
         def run(command, **kwargs):
             self.assertTrue(kwargs["capture_output"])
             calls.append(command)
-            backups = list((self.root / ".ngr/backups/clients").iterdir())
+            backups = list((self.root / ".ntl/backups/clients").iterdir())
             self.assertEqual(backups[0].read_text(), original)
-            path.write_text(original + '\n[mcp_servers.ngr-shared]\ncommand = ' + json.dumps(sys.executable) + '\nargs = ["--shared"]\n')
+            path.write_text(original + '\n[mcp_servers.ntl-shared]\ncommand = ' + json.dumps(sys.executable) + '\nargs = ["--shared"]\n')
             return subprocess.CompletedProcess(command, 0, "SECRET OUTPUT", "")
         output = io.StringIO()
         with patch.object(self.registration, "_codex_command", return_value=["codex.exe"]), patch.object(self.registration, "_config_path", return_value=path), patch.object(self.registration.subprocess, "run", side_effect=run), patch("builtins.input", return_value="y"), contextlib.redirect_stdout(output):
@@ -79,15 +79,15 @@ class NativeRegistrationTest(unittest.TestCase):
         result = tomllib.loads(path.read_text())
         self.assertEqual(result["model"], "kept")
         self.assertEqual(result["mcp_servers"]["other"]["command"], "private command")
-        names = result["mcp_servers"]["ngr-shared"]["env_vars"]
-        self.assertIn("NGR_MCP_HTTP_BEARER_TOKEN", names)
-        self.assertIn("NGR_DATABASE", names)
+        names = result["mcp_servers"]["ntl-shared"]["env_vars"]
+        self.assertIn("NTL_MCP_HTTP_BEARER_TOKEN", names)
+        self.assertIn("NTL_DATABASE", names)
         self.assertNotIn("SECRET OUTPUT", output.getvalue())
         self.assertEqual(calls[0][-2:], [sys.executable, "--shared"])
 
     def test_codex_failed_registration_restores_exact_backup(self):
         path = self.root / "config.toml"
-        original = b'[mcp_servers.ngr-shared]\ncommand = "old"\n'
+        original = b'[mcp_servers.ntl-shared]\ncommand = "old"\n'
         path.write_bytes(original)
         def run(command, **kwargs):
             path.write_bytes(b"partial")

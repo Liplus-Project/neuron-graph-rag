@@ -7,11 +7,11 @@ import unittest
 from datetime import date
 from pathlib import Path
 
-from neuron_graph_rag import NeuronGraphRAG
-from neuron_graph_rag.storage import SQLiteStore
-from neuron_graph_rag.tickets import PAGE_SIZE, TicketBoard, TicketError
+from neuron_tickets_library import NeuronTicketsLibrary
+from neuron_tickets_library.storage import SQLiteStore
+from neuron_tickets_library.tickets import PAGE_SIZE, TicketBoard, TicketError
 
-ISSUE = "https://github.com/Liplus-Project/neuron-graph-rag/issues/351"
+ISSUE = "https://github.com/Liplus-Project/neuron-tickets-library/issues/351"
 
 
 def _snapshot(connection: sqlite3.Connection) -> dict[str, list[tuple[object, ...]]]:
@@ -50,7 +50,7 @@ class TicketTestCase(unittest.TestCase):
 class CreateAndNumberTest(TicketTestCase):
     def test_create_assigns_number_and_first_revision_defaults(self) -> None:
         ticket = self.create(writer="Lin")
-        self.assertEqual(ticket["ticket_id"], "NGR-1")
+        self.assertEqual(ticket["ticket_id"], "NTL-1")
         self.assertEqual(ticket["revision"], 1)
         self.assertEqual(ticket["state"], "active")
         self.assertIsNone(ticket["review_by"])
@@ -60,10 +60,10 @@ class CreateAndNumberTest(TicketTestCase):
         self.assertEqual(ticket["writer"], "Lin")
         self.assertEqual(len(ticket["history"]), 1)
         full = self.create(
-            review_by="2026-12-31", owner="Lay", repository="Liplus-Project/neuron-graph-rag",
+            review_by="2026-12-31", owner="Lay", repository="Liplus-Project/neuron-tickets-library",
             github_links=[ISSUE],
         )
-        self.assertEqual(full["ticket_id"], "NGR-2")
+        self.assertEqual(full["ticket_id"], "NTL-2")
         self.assertEqual(full["owner"], "Lay")
         self.assertEqual(full["github_links"], [ISSUE])
 
@@ -76,10 +76,10 @@ class CreateAndNumberTest(TicketTestCase):
             {"state": "open"},
             {"review_by": "2026-02-30"},
             {"review_by": "tomorrow"},
-            {"repository": "neuron-graph-rag"},
+            {"repository": "neuron-tickets-library"},
             {"github_links": ["https://example.com/issues/1"]},
             {"github_links": ["https://github.com/o/r/issues/0"]},
-            {"links": [{"link_type": "blocks", "target_id": "NGR-1"}]},
+            {"links": [{"link_type": "blocks", "target_id": "NTL-1"}]},
         )
         for fields in invalid:
             with self.subTest(fields=fields), self.assertRaises(TicketError):
@@ -90,7 +90,7 @@ class CreateAndNumberTest(TicketTestCase):
         first = self.create()
         self.board.update(first["ticket_id"], expected_revision=1, writer="Lin", state="archived")
         self.assertTicketError(
-            "ticket_not_found", self.create, links=[{"link_type": "similar", "target_id": "NGR-9"}]
+            "ticket_not_found", self.create, links=[{"link_type": "similar", "target_id": "NTL-9"}]
         )
         self.store.connection.execute(
             "CREATE TEMP TRIGGER fail_revision BEFORE INSERT ON ticket_revisions "
@@ -102,8 +102,8 @@ class CreateAndNumberTest(TicketTestCase):
         self.assertEqual(
             self.store.connection.execute("SELECT COUNT(*) FROM tickets").fetchone()[0], 1
         )
-        self.assertEqual(self.create()["ticket_id"], "NGR-2")
-        self.assertEqual(self.create()["ticket_id"], "NGR-3")
+        self.assertEqual(self.create()["ticket_id"], "NTL-2")
+        self.assertEqual(self.create()["ticket_id"], "NTL-3")
 
 
 class RevisionTest(TicketTestCase):
@@ -116,59 +116,59 @@ class RevisionTest(TicketTestCase):
         self.assertEqual(updated["revision"], 2)
         self.assertEqual(updated["body"], "second conclusion")
         self.assertEqual(updated["title"], "topic")
-        past = self.board.get("NGR-1", revision=1)
+        past = self.board.get("NTL-1", revision=1)
         self.assertEqual(past["body"], "first conclusion")
         self.assertEqual(past["current_revision"], 2)
         with self.assertRaises(sqlite3.DatabaseError):
             self.store.connection.execute("UPDATE ticket_revisions SET body = 'x'")
         with self.assertRaises(sqlite3.DatabaseError):
             self.store.connection.execute("DELETE FROM ticket_revisions")
-        self.assertEqual(self.board.get("NGR-1", revision=1)["body"], "first conclusion")
+        self.assertEqual(self.board.get("NTL-1", revision=1)["body"], "first conclusion")
 
     def test_update_requires_a_change_and_never_changes_owner(self) -> None:
         self.create(owner="Lin")
         self.assertTicketError(
-            "invalid_argument", self.board.update, "NGR-1", expected_revision=1, writer="Lay"
+            "invalid_argument", self.board.update, "NTL-1", expected_revision=1, writer="Lay"
         )
         with self.assertRaises(TypeError):
-            self.board.update("NGR-1", expected_revision=1, writer="Lay", owner="Lay")
-        updated = self.board.update("NGR-1", expected_revision=1, writer="Lay", title="renamed")
+            self.board.update("NTL-1", expected_revision=1, writer="Lay", owner="Lay")
+        updated = self.board.update("NTL-1", expected_revision=1, writer="Lay", title="renamed")
         self.assertEqual(updated["owner"], "Lin")
 
 
 class ConditionalUpdateTest(TicketTestCase):
     def test_stale_update_writes_nothing_and_reports_current_state(self) -> None:
         self.create(owner="Luna")
-        self.board.update("NGR-1", expected_revision=1, writer="Lin", body="b2")
+        self.board.update("NTL-1", expected_revision=1, writer="Lin", body="b2")
         before = _snapshot(self.store.connection)
         error = self.assertTicketError(
-            "stale_revision", self.board.update, "NGR-1", expected_revision=1, writer="Lay",
+            "stale_revision", self.board.update, "NTL-1", expected_revision=1, writer="Lay",
             body="b3",
         )
         self.assertEqual(error.details["current_revision"], 2)
         self.assertEqual(error.details["owner"], "Luna")
         self.assertEqual(_snapshot(self.store.connection), before)
         self.assertTicketError(
-            "ticket_not_found", self.board.update, "NGR-7", expected_revision=1, writer="Lay",
+            "ticket_not_found", self.board.update, "NTL-7", expected_revision=1, writer="Lay",
             body="b",
         )
 
     def test_claim_fails_while_another_writer_owns_even_at_current_revision(self) -> None:
         self.create()
-        claimed = self.board.claim("NGR-1", expected_revision=1, writer="Lin")
+        claimed = self.board.claim("NTL-1", expected_revision=1, writer="Lin")
         self.assertEqual(claimed["owner"], "Lin")
         before = _snapshot(self.store.connection)
         error = self.assertTicketError(
-            "ticket_claimed", self.board.claim, "NGR-1", expected_revision=2, writer="Lay"
+            "ticket_claimed", self.board.claim, "NTL-1", expected_revision=2, writer="Lay"
         )
-        self.assertEqual(error.details, {"ticket_id": "NGR-1", "current_revision": 2, "owner": "Lin"})
+        self.assertEqual(error.details, {"ticket_id": "NTL-1", "current_revision": 2, "owner": "Lin"})
         self.assertTicketError(
-            "not_owner", self.board.release, "NGR-1", expected_revision=2, writer="Lay"
+            "not_owner", self.board.release, "NTL-1", expected_revision=2, writer="Lay"
         )
         self.assertEqual(_snapshot(self.store.connection), before)
-        released = self.board.release("NGR-1", expected_revision=2, writer="Lin")
+        released = self.board.release("NTL-1", expected_revision=2, writer="Lin")
         self.assertIsNone(released["owner"])
-        self.assertEqual(self.board.claim("NGR-1", expected_revision=3, writer="Lay")["owner"], "Lay")
+        self.assertEqual(self.board.claim("NTL-1", expected_revision=3, writer="Lay")["owner"], "Lay")
 
     def test_history_failure_leaves_latest_revision_unchanged(self) -> None:
         self.create()
@@ -178,12 +178,12 @@ class ConditionalUpdateTest(TicketTestCase):
             "BEGIN SELECT RAISE(ABORT, 'injected'); END"
         )
         with self.assertRaises(sqlite3.DatabaseError):
-            self.board.update("NGR-1", expected_revision=1, writer="Lin", body="lost")
+            self.board.update("NTL-1", expected_revision=1, writer="Lin", body="lost")
         with self.assertRaises(sqlite3.DatabaseError):
-            self.board.claim("NGR-1", expected_revision=1, writer="Lin")
+            self.board.claim("NTL-1", expected_revision=1, writer="Lin")
         self.store.connection.execute("DROP TRIGGER temp.fail_revision")
         self.assertEqual(_snapshot(self.store.connection), before)
-        ticket = self.board.get("NGR-1")
+        ticket = self.board.get("NTL-1")
         self.assertEqual((ticket["current_revision"], ticket["owner"]), (1, None))
 
     def test_concurrent_claims_from_two_connections_let_exactly_one_win(self) -> None:
@@ -197,10 +197,10 @@ class ConditionalUpdateTest(TicketTestCase):
             def seat(name: str) -> None:
                 with SQLiteStore(database) as store:
                     board = TicketBoard(store)
-                    revision = board.get("NGR-1")["current_revision"]
+                    revision = board.get("NTL-1")["current_revision"]
                     barrier.wait()
                     try:
-                        outcomes[name] = board.claim("NGR-1", expected_revision=revision, writer=name)["owner"]
+                        outcomes[name] = board.claim("NTL-1", expected_revision=revision, writer=name)["owner"]
                     except TicketError as error:
                         outcomes[name] = error.code
 
@@ -215,25 +215,25 @@ class ConditionalUpdateTest(TicketTestCase):
             self.assertIn(outcomes[loser], {"ticket_claimed", "stale_revision"})
             with SQLiteStore(database) as store:
                 board = TicketBoard(store)
-                latest = board.get("NGR-1")
+                latest = board.get("NTL-1")
                 self.assertEqual(latest["owner"], winners[0])
                 error = self.assertTicketError(
-                    "ticket_claimed", board.claim, "NGR-1",
+                    "ticket_claimed", board.claim, "NTL-1",
                     expected_revision=latest["current_revision"], writer=loser,
                 )
                 self.assertEqual(error.details["owner"], winners[0])
-                self.assertEqual(board.get("NGR-1")["owner"], winners[0])
+                self.assertEqual(board.get("NTL-1")["owner"], winners[0])
 
 
 class StateAndReviewDateTest(TicketTestCase):
     def test_state_is_active_or_archived_and_restorable(self) -> None:
         self.create()
         self.assertTicketError(
-            "invalid_argument", self.board.update, "NGR-1", expected_revision=1, writer="Lin",
+            "invalid_argument", self.board.update, "NTL-1", expected_revision=1, writer="Lin",
             state="closed",
         )
-        self.board.update("NGR-1", expected_revision=1, writer="Lin", state="archived")
-        restored = self.board.update("NGR-1", expected_revision=2, writer="Lin", state="active")
+        self.board.update("NTL-1", expected_revision=1, writer="Lin", state="archived")
+        restored = self.board.update("NTL-1", expected_revision=2, writer="Lin", state="active")
         self.assertEqual(restored["state"], "active")
 
     def test_due_filter_uses_given_date_or_today_and_never_writes(self) -> None:
@@ -249,8 +249,8 @@ class StateAndReviewDateTest(TicketTestCase):
         self.assertEqual([row["title"] for row in due_2000["tickets"]], ["past"])
         self.assertTicketError("invalid_argument", self.board.list, as_of="2000-01-01")
         self.assertEqual(_snapshot(self.store.connection), before)
-        self.assertEqual(self.board.get("NGR-1")["current_revision"], 1)
-        self.assertEqual(self.board.get("NGR-1")["state"], "active")
+        self.assertEqual(self.board.get("NTL-1")["current_revision"], 1)
+        self.assertEqual(self.board.get("NTL-1")["state"], "active")
 
 
 class ListTest(TicketTestCase):
@@ -260,7 +260,7 @@ class ListTest(TicketTestCase):
         first = self.board.list()
         self.assertEqual(len(first["tickets"]), PAGE_SIZE)
         self.assertEqual((first["remaining"], first["next_page"]), (5, 2))
-        self.assertEqual(first["tickets"][0]["ticket_id"], "NGR-25")
+        self.assertEqual(first["tickets"][0]["ticket_id"], "NTL-25")
         self.assertEqual(
             set(first["tickets"][0]), {"ticket_id", "title", "state", "review_by", "owner"}
         )
@@ -273,11 +273,11 @@ class ListTest(TicketTestCase):
         self.create(title="active mine", owner="Lin", repository="o/a")
         self.create(title="active other", owner="Lay", repository="o/a")
         self.create(title="archived mine", owner="Lin", repository="o/a")
-        self.board.update("NGR-3", expected_revision=1, writer="Lin", state="archived")
+        self.board.update("NTL-3", expected_revision=1, writer="Lin", state="archived")
         self.assertEqual([row["title"] for row in self.board.list()["tickets"]], ["active other", "active mine"])
         self.assertEqual([row["title"] for row in self.board.list(state="archived")["tickets"]], ["archived mine"])
         self.assertEqual(len(self.board.list(state="all")["tickets"]), 3)
-        archived = self.board.get("NGR-3")
+        archived = self.board.get("NTL-3")
         self.assertEqual(archived["state"], "archived")
         self.assertEqual([item["revision"] for item in archived["history"]], [1, 2])
         mine = self.board.list(state="all", owner="Lin", repository="o/a")
@@ -292,16 +292,16 @@ class ListTest(TicketTestCase):
         self.create(title="beta", body="共有チケットの一覧", review_by="2026-12-01")
         self.create(title="gamma cache", body="cache cache")
         self.create(title="delta", body="共有チケット", review_by="2026-12-01")
-        self.board.update("NGR-1", expected_revision=1, writer="Lin", body="cache を更新")
+        self.board.update("NTL-1", expected_revision=1, writer="Lin", body="cache を更新")
 
         def ids(**kwargs: object) -> list[str]:
             return [row["ticket_id"] for row in self.board.list(**kwargs)["tickets"]]
 
-        self.assertEqual(ids(), ["NGR-4", "NGR-3", "NGR-2", "NGR-1"])
-        self.assertEqual(ids(sort="updated")[0], "NGR-1")
-        self.assertEqual(ids(sort="review_by"), ["NGR-2", "NGR-4", "NGR-1", "NGR-3"])
-        self.assertEqual(ids(sort="relevance", query="cache"), ["NGR-3", "NGR-1"])
-        self.assertEqual(ids(sort="relevance", query="共有チケット"), ["NGR-2", "NGR-4"])
+        self.assertEqual(ids(), ["NTL-4", "NTL-3", "NTL-2", "NTL-1"])
+        self.assertEqual(ids(sort="updated")[0], "NTL-1")
+        self.assertEqual(ids(sort="review_by"), ["NTL-2", "NTL-4", "NTL-1", "NTL-3"])
+        self.assertEqual(ids(sort="relevance", query="cache"), ["NTL-3", "NTL-1"])
+        self.assertEqual(ids(sort="relevance", query="共有チケット"), ["NTL-2", "NTL-4"])
         self.assertTicketError("invalid_argument", self.board.list, sort="relevance")
         self.assertTicketError("invalid_argument", self.board.list, query="cache")
 
@@ -309,23 +309,23 @@ class ListTest(TicketTestCase):
 class OpenTicketTest(TicketTestCase):
     def test_open_returns_body_links_and_history_and_past_revisions(self) -> None:
         self.create(title="base")
-        self.create(title="child", links=[{"link_type": "depends_on", "target_id": "NGR-1"}])
-        self.board.update("NGR-2", expected_revision=1, writer="Lay", body="v2", reason="why")
-        child = self.board.get("NGR-2")
+        self.create(title="child", links=[{"link_type": "depends_on", "target_id": "NTL-1"}])
+        self.board.update("NTL-2", expected_revision=1, writer="Lay", body="v2", reason="why")
+        child = self.board.get("NTL-2")
         self.assertEqual(child["body"], "v2")
-        self.assertEqual(child["links"], [{"link_type": "depends_on", "target_id": "NGR-1"}])
+        self.assertEqual(child["links"], [{"link_type": "depends_on", "target_id": "NTL-1"}])
         self.assertEqual(
             [(item["revision"], item["writer"], item["reason"]) for item in child["history"]],
             [(1, "Lin", None), (2, "Lay", "why")],
         )
         self.assertTrue(all("body" not in item for item in child["history"]))
         self.assertEqual(
-            self.board.get("NGR-1")["incoming_links"],
-            [{"link_type": "depends_on", "source_id": "NGR-2"}],
+            self.board.get("NTL-1")["incoming_links"],
+            [{"link_type": "depends_on", "source_id": "NTL-2"}],
         )
-        self.assertEqual(self.board.get("NGR-2", revision=1)["body"], "conclusion")
-        self.assertTicketError("ticket_not_found", self.board.get, "NGR-9")
-        self.assertTicketError("ticket_not_found", self.board.get, "NGR-2", revision=3)
+        self.assertEqual(self.board.get("NTL-2", revision=1)["body"], "conclusion")
+        self.assertTicketError("ticket_not_found", self.board.get, "NTL-9")
+        self.assertTicketError("ticket_not_found", self.board.get, "NTL-2", revision=3)
         self.assertTicketError("invalid_argument", self.board.get, "42")
 
 
@@ -334,49 +334,49 @@ class LinkTest(TicketTestCase):
         for title in ("a", "b", "c"):
             self.create(title=title)
         self.assertTicketError(
-            "invalid_argument", self.board.update, "NGR-1", expected_revision=1, writer="Lin",
-            links=[{"link_type": "depends_on", "target_id": "NGR-1"}],
+            "invalid_argument", self.board.update, "NTL-1", expected_revision=1, writer="Lin",
+            links=[{"link_type": "depends_on", "target_id": "NTL-1"}],
         )
         self.assertTicketError(
-            "ticket_not_found", self.board.update, "NGR-1", expected_revision=1, writer="Lin",
-            links=[{"link_type": "depends_on", "target_id": "NGR-8"}],
+            "ticket_not_found", self.board.update, "NTL-1", expected_revision=1, writer="Lin",
+            links=[{"link_type": "depends_on", "target_id": "NTL-8"}],
         )
         self.assertTicketError(
-            "invalid_argument", self.board.update, "NGR-1", expected_revision=1, writer="Lin",
-            links=[{"link_type": "relates", "target_id": "NGR-2"}],
+            "invalid_argument", self.board.update, "NTL-1", expected_revision=1, writer="Lin",
+            links=[{"link_type": "relates", "target_id": "NTL-2"}],
         )
-        self.board.update("NGR-1", expected_revision=1, writer="Lin",
-                          links=[{"link_type": "depends_on", "target_id": "NGR-2"}])
-        self.board.update("NGR-2", expected_revision=1, writer="Lin",
-                          links=[{"link_type": "supersedes", "target_id": "NGR-3"}])
-        self.board.update("NGR-3", expected_revision=1, writer="Lin",
-                          links=[{"link_type": "similar", "target_id": "NGR-1"}])
+        self.board.update("NTL-1", expected_revision=1, writer="Lin",
+                          links=[{"link_type": "depends_on", "target_id": "NTL-2"}])
+        self.board.update("NTL-2", expected_revision=1, writer="Lin",
+                          links=[{"link_type": "supersedes", "target_id": "NTL-3"}])
+        self.board.update("NTL-3", expected_revision=1, writer="Lin",
+                          links=[{"link_type": "similar", "target_id": "NTL-1"}])
         before = _snapshot(self.store.connection)
-        one = self.board.traverse("NGR-1")
+        one = self.board.traverse("NTL-1")
         self.assertEqual(
             [(row["ticket_id"], row["hops"], row["path"]) for row in one["results"]],
-            [("NGR-2", 1, ["NGR-1 depends_on NGR-2"])],
+            [("NTL-2", 1, ["NTL-1 depends_on NTL-2"])],
         )
         self.assertNotIn("body", one["results"][0])
-        cycle = self.board.traverse("NGR-1", max_hops=32)
+        cycle = self.board.traverse("NTL-1", max_hops=32)
         self.assertEqual(
             [(row["ticket_id"], row["path"]) for row in cycle["results"]],
             [
-                ("NGR-2", ["NGR-1 depends_on NGR-2"]),
-                ("NGR-3", ["NGR-1 depends_on NGR-2", "NGR-2 supersedes NGR-3"]),
+                ("NTL-2", ["NTL-1 depends_on NTL-2"]),
+                ("NTL-3", ["NTL-1 depends_on NTL-2", "NTL-2 supersedes NTL-3"]),
             ],
         )
-        incoming = self.board.traverse("NGR-1", direction="incoming")
-        self.assertEqual(incoming["results"][0]["path"], ["NGR-3 similar NGR-1"])
-        both = self.board.traverse("NGR-1", direction="both", link_type="depends_on")
-        self.assertEqual([row["ticket_id"] for row in both["results"]], ["NGR-2"])
-        self.assertTicketError("invalid_argument", self.board.traverse, "NGR-1", max_hops=0)
-        self.assertTicketError("ticket_not_found", self.board.traverse, "NGR-5")
+        incoming = self.board.traverse("NTL-1", direction="incoming")
+        self.assertEqual(incoming["results"][0]["path"], ["NTL-3 similar NTL-1"])
+        both = self.board.traverse("NTL-1", direction="both", link_type="depends_on")
+        self.assertEqual([row["ticket_id"] for row in both["results"]], ["NTL-2"])
+        self.assertTicketError("invalid_argument", self.board.traverse, "NTL-1", max_hops=0)
+        self.assertTicketError("ticket_not_found", self.board.traverse, "NTL-5")
         self.assertEqual(_snapshot(self.store.connection), before)
 
 
 class DeleteTest(TicketTestCase):
-    def archive(self, ticket: str = "NGR-1", revision: int = 1) -> None:
+    def archive(self, ticket: str = "NTL-1", revision: int = 1) -> None:
         self.board.update(ticket, expected_revision=revision, writer="Lin", state="archived")
 
     def test_delete_requires_archived_current_unowned_ticket_and_writes_nothing_on_failure(
@@ -385,37 +385,37 @@ class DeleteTest(TicketTestCase):
         self.create()
         before = _snapshot(self.store.connection)
         error = self.assertTicketError(
-            "ticket_not_archived", self.board.delete, "NGR-1", expected_revision=1,
+            "ticket_not_archived", self.board.delete, "NTL-1", expected_revision=1,
             writer="Lin", reason="no longer needed",
         )
         self.assertEqual(error.details["state"], "active")
         self.assertEqual(_snapshot(self.store.connection), before)
-        self.board.claim("NGR-1", expected_revision=1, writer="Lay")
+        self.board.claim("NTL-1", expected_revision=1, writer="Lay")
         self.archive(revision=2)
         before = _snapshot(self.store.connection)
         self.assertTicketError(
-            "ticket_claimed", self.board.delete, "NGR-1", expected_revision=3,
+            "ticket_claimed", self.board.delete, "NTL-1", expected_revision=3,
             writer="Lin", reason="no longer needed",
         )
         self.assertTicketError(
-            "stale_revision", self.board.delete, "NGR-1", expected_revision=2,
+            "stale_revision", self.board.delete, "NTL-1", expected_revision=2,
             writer="Lay", reason="no longer needed",
         )
         self.assertTicketError(
-            "invalid_argument", self.board.delete, "NGR-1", expected_revision=3,
+            "invalid_argument", self.board.delete, "NTL-1", expected_revision=3,
             writer="Lay", reason=" ",
         )
         self.assertTicketError(
-            "ticket_not_found", self.board.delete, "NGR-9", expected_revision=1,
+            "ticket_not_found", self.board.delete, "NTL-9", expected_revision=1,
             writer="Lay", reason="no longer needed",
         )
         self.assertEqual(_snapshot(self.store.connection), before)
         deleted = self.board.delete(
-            "NGR-1", expected_revision=3, writer="Lay", reason="no longer needed"
+            "NTL-1", expected_revision=3, writer="Lay", reason="no longer needed"
         )
         self.assertEqual(
             {key: deleted[key] for key in ("ticket_id", "deleted", "deleted_by", "deletion_reason")},
-            {"ticket_id": "NGR-1", "deleted": True, "deleted_by": "Lay",
+            {"ticket_id": "NTL-1", "deleted": True, "deleted_by": "Lay",
              "deletion_reason": "no longer needed"},
         )
         self.assertTrue(deleted["deleted_at"].endswith("Z"))
@@ -425,12 +425,12 @@ class DeleteTest(TicketTestCase):
     ) -> None:
         self.create(title="kept target")
         self.create(title="secret", body="large body",
-                    links=[{"link_type": "depends_on", "target_id": "NGR-1"}],
+                    links=[{"link_type": "depends_on", "target_id": "NTL-1"}],
                     repository="owner/repo", github_links=[ISSUE], review_by="2026-12-31")
-        self.create(title="pointer", links=[{"link_type": "supersedes", "target_id": "NGR-2"}])
-        self.board.update("NGR-2", expected_revision=1, writer="Lin", body="second body")
-        self.archive("NGR-2", 2)
-        tombstone = self.board.delete("NGR-2", expected_revision=3, writer="Lin", reason="space")
+        self.create(title="pointer", links=[{"link_type": "supersedes", "target_id": "NTL-2"}])
+        self.board.update("NTL-2", expected_revision=1, writer="Lin", body="second body")
+        self.archive("NTL-2", 2)
+        tombstone = self.board.delete("NTL-2", expected_revision=3, writer="Lin", reason="space")
         connection = self.store.connection
         self.assertEqual(
             connection.execute(
@@ -449,49 +449,49 @@ class DeleteTest(TicketTestCase):
             "FROM tickets WHERE ticket_number = 2"
         ).fetchone()
         self.assertEqual(tuple(row), ("", "", None, None, None, "[]"))
-        self.assertEqual(self.board.get("NGR-2"), tombstone)
-        self.assertEqual(self.board.get("NGR-2", revision=1), tombstone)
-        self.assertEqual(self.board.get("NGR-1")["incoming_links"], [])
+        self.assertEqual(self.board.get("NTL-2"), tombstone)
+        self.assertEqual(self.board.get("NTL-2", revision=1), tombstone)
+        self.assertEqual(self.board.get("NTL-1")["incoming_links"], [])
         listed = [row["ticket_id"] for row in self.board.list(state="all")["tickets"]]
-        self.assertEqual(listed, ["NGR-3", "NGR-1"])
+        self.assertEqual(listed, ["NTL-3", "NTL-1"])
         self.assertEqual(self.board.list(state="archived")["tickets"], [])
-        pointer = self.board.get("NGR-3")
+        pointer = self.board.get("NTL-3")
         self.assertEqual(
             pointer["links"],
-            [{"link_type": "supersedes", "target_id": "NGR-2", "deleted": True}],
+            [{"link_type": "supersedes", "target_id": "NTL-2", "deleted": True}],
         )
         self.assertEqual(pointer["incoming_links"], [])
-        self.assertEqual(self.board.get("NGR-3", revision=1)["links"], pointer["links"])
-        traversed = self.board.traverse("NGR-3", max_hops=3)
+        self.assertEqual(self.board.get("NTL-3", revision=1)["links"], pointer["links"])
+        traversed = self.board.traverse("NTL-3", max_hops=3)
         self.assertEqual(
             traversed["results"],
-            [{"ticket_id": "NGR-2", "deleted": True, "hops": 1,
-              "path": ["NGR-3 supersedes NGR-2"]}],
+            [{"ticket_id": "NTL-2", "deleted": True, "hops": 1,
+              "path": ["NTL-3 supersedes NTL-2"]}],
         )
         for call in (self.board.claim, self.board.release):
-            self.assertTicketError("ticket_deleted", call, "NGR-2", expected_revision=3, writer="Lin")
+            self.assertTicketError("ticket_deleted", call, "NTL-2", expected_revision=3, writer="Lin")
         self.assertTicketError(
-            "ticket_deleted", self.board.update, "NGR-2", expected_revision=3, writer="Lin",
+            "ticket_deleted", self.board.update, "NTL-2", expected_revision=3, writer="Lin",
             state="active",
         )
         self.assertTicketError(
-            "ticket_deleted", self.board.delete, "NGR-2", expected_revision=3, writer="Lin",
+            "ticket_deleted", self.board.delete, "NTL-2", expected_revision=3, writer="Lin",
             reason="again",
         )
         self.assertTicketError(
             "ticket_deleted", self.create,
-            links=[{"link_type": "similar", "target_id": "NGR-2"}],
+            links=[{"link_type": "similar", "target_id": "NTL-2"}],
         )
         kept = self.board.update(
-            "NGR-3", expected_revision=1, writer="Lin", body="still points",
-            links=[{"link_type": "supersedes", "target_id": "NGR-2"}],
+            "NTL-3", expected_revision=1, writer="Lin", body="still points",
+            links=[{"link_type": "supersedes", "target_id": "NTL-2"}],
         )
         self.assertEqual(kept["links"][0]["deleted"], True)
         self.assertTicketError(
-            "ticket_deleted", self.board.update, "NGR-3", expected_revision=2, writer="Lin",
-            links=[{"link_type": "similar", "target_id": "NGR-2"}],
+            "ticket_deleted", self.board.update, "NTL-3", expected_revision=2, writer="Lin",
+            links=[{"link_type": "similar", "target_id": "NTL-2"}],
         )
-        self.assertEqual(self.create()["ticket_id"], "NGR-4")
+        self.assertEqual(self.create()["ticket_id"], "NTL-4")
 
     def test_revisions_cannot_be_deleted_outside_ticket_deletion(self) -> None:
         self.create()
@@ -499,7 +499,7 @@ class DeleteTest(TicketTestCase):
         with self.assertRaises(sqlite3.IntegrityError):
             self.store.connection.execute("DELETE FROM ticket_revisions WHERE ticket_number = 1")
         self.store.connection.rollback()
-        self.assertEqual(len(self.board.get("NGR-1")["history"]), 2)
+        self.assertEqual(len(self.board.get("NTL-1")["history"]), 2)
 
     def test_deleted_space_is_reused_by_next_writes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -550,9 +550,9 @@ class DeleteTest(TicketTestCase):
             store = SQLiteStore(path)
             try:
                 board = TicketBoard(store)
-                board.update("NGR-1", expected_revision=1, writer="Lin", state="archived")
+                board.update("NTL-1", expected_revision=1, writer="Lin", state="archived")
                 self.assertTrue(
-                    board.delete("NGR-1", expected_revision=2, writer="Lin", reason="old")["deleted"]
+                    board.delete("NTL-1", expected_revision=2, writer="Lin", reason="old")["deleted"]
                 )
             finally:
                 store.close()
@@ -560,7 +560,7 @@ class DeleteTest(TicketTestCase):
 
 class IsolationTest(unittest.TestCase):
     def test_tickets_do_not_change_search_or_node_expiry(self) -> None:
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             engine.add_document("doc", "cache invalidation decision", now=0.0)
             baseline = [hit.node.node_id for hit in engine.search("cache invalidation").hits]
             nodes_before = engine.store.connection.execute("SELECT node_id FROM nodes").fetchall()
@@ -572,7 +572,7 @@ class IsolationTest(unittest.TestCase):
                 [hit.node.node_id for hit in engine.search("cache invalidation").hits], baseline
             )
             engine.expire_unused_nodes(1, now=10 * 86_400.0)
-            self.assertEqual(engine.tickets.get("NGR-1")["title"], "cache invalidation")
+            self.assertEqual(engine.tickets.get("NTL-1")["title"], "cache invalidation")
 
 
 if __name__ == "__main__":

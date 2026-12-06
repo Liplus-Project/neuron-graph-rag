@@ -6,13 +6,13 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from neuron_graph_rag import (
+from neuron_tickets_library import (
     FeedbackLedger,
     SourceUseEvent,
 )
-from neuron_graph_rag.engine import EngineConfig as LegacyEngineConfig
-from neuron_graph_rag.engine import NeuronGraphRAG as LegacyNeuronGraphRAG
-from neuron_graph_rag.evidence_feedback import EngineConfig, NeuronGraphRAG
+from neuron_tickets_library.engine import EngineConfig as LegacyEngineConfig
+from neuron_tickets_library.engine import NeuronTicketsLibrary as LegacyNeuronTicketsLibrary
+from neuron_tickets_library.evidence_feedback import EngineConfig, NeuronTicketsLibrary
 
 
 def _config(*, quorum: int = 3, sibling_ratio: float = 0.0) -> EngineConfig:
@@ -26,7 +26,7 @@ def _config(*, quorum: int = 3, sibling_ratio: float = 0.0) -> EngineConfig:
     )
 
 
-def _populate(engine: NeuronGraphRAG) -> None:
+def _populate(engine: NeuronTicketsLibrary) -> None:
     engine.add_document("source", "alpha lexical source")
     engine.add_document("target", "distant relation target")
     engine.add_document("sibling", "uncredited sibling")
@@ -38,7 +38,7 @@ def _populate(engine: NeuronGraphRAG) -> None:
 
 
 def _relation_success(
-    engine: NeuronGraphRAG, event_index: int, node_id: str = "target"
+    engine: NeuronTicketsLibrary, event_index: int, node_id: str = "target"
 ):
     trace = engine.search_channels(
         "alpha", limit=5, now=1_000.0 + event_index
@@ -50,10 +50,10 @@ def _relation_success(
 
 class EvidenceQuorumFeedbackTest(unittest.TestCase):
     def test_candidate_path_does_not_replace_frozen_engine_identity(self) -> None:
-        self.assertEqual(LegacyEngineConfig.__module__, "neuron_graph_rag.engine")
-        self.assertEqual(LegacyNeuronGraphRAG.__module__, "neuron_graph_rag.engine")
-        self.assertEqual(EngineConfig.__module__, "neuron_graph_rag.evidence_feedback")
-        self.assertEqual(NeuronGraphRAG.__module__, "neuron_graph_rag.evidence_feedback")
+        self.assertEqual(LegacyEngineConfig.__module__, "neuron_tickets_library.engine")
+        self.assertEqual(LegacyNeuronTicketsLibrary.__module__, "neuron_tickets_library.engine")
+        self.assertEqual(EngineConfig.__module__, "neuron_tickets_library.evidence_feedback")
+        self.assertEqual(NeuronTicketsLibrary.__module__, "neuron_tickets_library.evidence_feedback")
         with self.assertRaises(TypeError):
             LegacyEngineConfig(relation_feedback_evidence_quorum=2)
 
@@ -64,7 +64,7 @@ class EvidenceQuorumFeedbackTest(unittest.TestCase):
             seed_count=1,
             max_hops=2,
         )
-        with LegacyNeuronGraphRAG(config=config) as engine:
+        with LegacyNeuronTicketsLibrary(config=config) as engine:
             _populate(engine)
             trace = engine.search("alpha", limit=5, now=1_000.0)
             receipt = engine.record_success(trace.trace_id, ["target"], now=1_001.0)
@@ -74,7 +74,7 @@ class EvidenceQuorumFeedbackTest(unittest.TestCase):
             self.assertEqual(engine.store.count_feedback_evidence(), 0)
 
     def test_capped_activation_reports_equal_weights_without_sibling_delta(self) -> None:
-        with NeuronGraphRAG(config=_config(quorum=1, sibling_ratio=1.0)) as engine:
+        with NeuronTicketsLibrary(config=_config(quorum=1, sibling_ratio=1.0)) as engine:
             engine.add_document("source", "alpha lexical source")
             engine.add_document("target", "distant relation target")
             engine.add_document("sibling", "unrelated sibling")
@@ -99,7 +99,7 @@ class EvidenceQuorumFeedbackTest(unittest.TestCase):
             )
 
     def test_quorum_three_activates_on_third_and_each_later_trace(self) -> None:
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             initial = engine.store.edge("source", "target", "mentions")
 
@@ -121,7 +121,7 @@ class EvidenceQuorumFeedbackTest(unittest.TestCase):
             self.assertEqual(engine.store.count_feedback_evidence(), 4)
 
     def test_same_trace_and_source_use_replays_do_not_duplicate_evidence(self) -> None:
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             trace = engine.search("alpha", limit=5, now=1_000.0)
             first = engine.record_success(trace.trace_id, ["target"], now=1_001.0)
@@ -134,7 +134,7 @@ class EvidenceQuorumFeedbackTest(unittest.TestCase):
             self.assertFalse(duplicate.evidence[0].activated)
             self.assertEqual(engine.store.count_feedback_evidence(), 1)
 
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             ledger = FeedbackLedger(engine)
             trace = engine.search("alpha", limit=5, now=1_000.0)
@@ -162,7 +162,7 @@ class EvidenceQuorumFeedbackTest(unittest.TestCase):
 
     def test_default_quorum_one_preserves_first_update(self) -> None:
         self.assertEqual(EngineConfig().relation_feedback_evidence_quorum, 1)
-        with NeuronGraphRAG(config=_config(quorum=1)) as engine:
+        with NeuronTicketsLibrary(config=_config(quorum=1)) as engine:
             _populate(engine)
             before = engine.store.edge("source", "target", "mentions")
             receipt = _relation_success(engine, 1)
@@ -183,12 +183,12 @@ class EvidenceQuorumFeedbackTest(unittest.TestCase):
     def test_evidence_persists_across_restart(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "persistent.sqlite"
-            with NeuronGraphRAG(database, config=_config()) as engine:
+            with NeuronTicketsLibrary(database, config=_config()) as engine:
                 _populate(engine)
                 first = _relation_success(engine, 1)
                 self.assertEqual(first.evidence[0].count, 1)
 
-            with NeuronGraphRAG(database, config=_config()) as reopened:
+            with NeuronTicketsLibrary(database, config=_config()) as reopened:
                 second = _relation_success(reopened, 2)
                 third = _relation_success(reopened, 3)
                 self.assertEqual(second.evidence[0].count, 2)
@@ -205,14 +205,14 @@ class EvidenceQuorumFeedbackTest(unittest.TestCase):
     def test_existing_database_migrates_without_rewriting_data(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "legacy.sqlite"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 _populate(engine)
                 before = engine.store.edge("source", "target", "mentions")
             with closing(sqlite3.connect(database)) as connection:
                 connection.execute("DROP TABLE relation_feedback_evidence")
                 connection.commit()
 
-            with NeuronGraphRAG(database, config=_config()) as migrated:
+            with NeuronTicketsLibrary(database, config=_config()) as migrated:
                 self.assertEqual(len(migrated.store.list_nodes()), 5)
                 self.assertEqual(
                     migrated.store.edge("source", "target", "mentions"), before
@@ -222,7 +222,7 @@ class EvidenceQuorumFeedbackTest(unittest.TestCase):
                 self.assertEqual(receipt.evidence[0].count, 1)
 
     def test_lexical_zero_hop_and_uncredited_edges_add_no_evidence(self) -> None:
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             channels = engine.search_channels("alpha", limit=5, now=1_000.0)
             lexical = engine.record_success(
@@ -254,7 +254,7 @@ class EvidenceQuorumFeedbackTest(unittest.TestCase):
             )
 
     def test_sibling_normalization_waits_for_actual_activation(self) -> None:
-        with NeuronGraphRAG(config=_config(sibling_ratio=1.0)) as engine:
+        with NeuronTicketsLibrary(config=_config(sibling_ratio=1.0)) as engine:
             _populate(engine)
             target_before = engine.store.edge("source", "target", "mentions")
             sibling_before = engine.store.edge("source", "sibling", "mentions")
@@ -288,7 +288,7 @@ class EvidenceQuorumFeedbackTest(unittest.TestCase):
             )
 
     def test_multi_edge_failure_rolls_back_evidence_weight_and_feedback(self) -> None:
-        with NeuronGraphRAG(config=_config(quorum=1)) as engine:
+        with NeuronTicketsLibrary(config=_config(quorum=1)) as engine:
             engine.add_document("a-source", "alpha source")
             engine.add_document("m-middle", "middle relation")
             engine.add_document("z-target", "target relation")
@@ -315,7 +315,7 @@ class EvidenceQuorumFeedbackTest(unittest.TestCase):
             self.assertEqual(engine.store.count_feedback(), 0)
 
     def test_sibling_failure_rolls_back_evidence_weight_and_feedback(self) -> None:
-        with NeuronGraphRAG(config=_config(quorum=1)) as engine:
+        with NeuronTicketsLibrary(config=_config(quorum=1)) as engine:
             _populate(engine)
             trace = engine.search("alpha", limit=5, now=1_000.0)
             target_before = engine.store.edge("source", "target", "mentions")

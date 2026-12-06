@@ -2,7 +2,7 @@
 
 ## 目的
 
-同じ PC の複数の AI クライアントが、一つのローカルサービスを通じて同じ NGR データベースを利用できるようにする。
+同じ PC の複数の AI クライアントが、一つのローカルサービスを通じて同じ NTL データベースを利用できるようにする。
 
 ## 要求
 
@@ -22,10 +22,10 @@
 
 ## 合格条件
 
-- **R-1** 既定の接続先は `http://127.0.0.1:8765/mcp/`。ポート変更後も bind 先は `127.0.0.1`。環境変数 `NGR_MCP_HTTP_BEARER_TOKEN` が欠落または不正なら DB を開く前に起動を拒否する。`/mcp/` への認証ヘッダーが欠落・不一致・重複なら `401`。認証済みでも MCP の Host / Origin 制限を適用する。token は URL、起動引数、ログに含めない。
+- **R-1** 既定の接続先は `http://127.0.0.1:8765/mcp/`。ポート変更後も bind 先は `127.0.0.1`。環境変数 `NTL_MCP_HTTP_BEARER_TOKEN` が欠落または不正なら DB を開く前に起動を拒否する。`/mcp/` への認証ヘッダーが欠落・不一致・重複なら `401`。認証済みでも MCP の Host / Origin 制限を適用する。token は URL、起動引数、ログに含めない。
 - **R-2** 同時に接続したクライアントは同じ PID と DB を共有し、一方の切断後もサービスを使える。中継した tool 一覧と呼び出し結果は HTTP 側と一致する。別サービスがポートを占有している場合や token、DB、CUDA 設定、feedback policy が合わない場合は診断を返し、中継しない。
 - **R-3** `--stop` は認証と DB の一致を確認して停止を要求し、プロセス終了を待つ。次の接続で起動できる。トレイの停止操作後は `--shared` が再開を求めるエラーを返す。`Resume` で本体を起動し、失敗すれば停止状態へ戻す。`Exit` は本体とトレイを終了して停止状態を解除する。停止前の MCP セッションを使っていたクライアントは再接続する。
-- **R-4** 指定元は `~/.ngr/config.json`。既定は無効。不正な型・範囲・組合せは DB を開く前に拒否する。有効な設定は `search` の `effective_config_provenance` と認証済みサービス identity の `config.feedback` で確認できる。設定の検証規則は[既存要件 95](../requirements.md#3-functional-requirements)を参照。
+- **R-4** 指定元は `~/.ntl/config.json`。既定は無効。不正な型・範囲・組合せは DB を開く前に拒否する。有効な設定は `search` の `effective_config_provenance` と認証済みサービス identity の `config.feedback` で確認できる。設定の検証規則は[既存要件 95](../requirements.md#3-functional-requirements)を参照。
 - **R-5** CUDA tool を使う場合は corpus 更新後に `update_cuda_shortlist_cache` を実行する。キャッシュが古い場合は検索が失敗する。CUDA 未設定時は `cuda_unavailable` を返し、CUDA 利用不能・モデル欠落・実行時失敗でもモデルの自動取得や CPU への切り替えを行わない。`search_cuda_shortlist` は shortlist の順位を返し、feedback trace を発行せずグラフを強化しない。
 
 ## 確認方法
@@ -38,9 +38,9 @@
 
 ## 実現
 
-- [HTTP 起動・認証・サービス終了](../../src/neuron_graph_rag_mcp/http_server.py)
-- [接続時起動・identity 照合・stdio 中継](../../src/neuron_graph_rag_mcp/shared_proxy.py)
-- [Windows トレイ制御](../../src/neuron_graph_rag_mcp/tray_controller.py)
-- [中央設定](../../src/neuron_graph_rag/user_config.py)
-- [MCP tool 契約と処理](../../src/neuron_graph_rag_mcp/server.py)
-- [CUDA shortlist 検索とキャッシュ](../../src/neuron_graph_rag/cuda_shortlist_retrieval.py)
+- [HTTP 起動・認証・サービス終了](../../src/neuron_tickets_library_mcp/http_server.py)
+- [接続時起動・identity 照合・stdio 中継](../../src/neuron_tickets_library_mcp/shared_proxy.py)
+- [Windows トレイ制御](../../src/neuron_tickets_library_mcp/tray_controller.py)
+- [中央設定](../../src/neuron_tickets_library/user_config.py)
+- [MCP tool 契約と処理](../../src/neuron_tickets_library_mcp/server.py)
+- [CUDA shortlist 検索とキャッシュ](../../src/neuron_tickets_library/cuda_shortlist_retrieval.py)

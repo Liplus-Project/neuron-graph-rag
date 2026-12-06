@@ -10,7 +10,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from neuron_graph_rag.cpu_shortlist_retrieval import (
+from neuron_tickets_library.cpu_shortlist_retrieval import (
     CANDIDATE_K,
     CHUNKS_PER_DOCUMENT,
     E5_MODEL_ID,
@@ -25,9 +25,9 @@ from neuron_graph_rag.cpu_shortlist_retrieval import (
     structural_chunks,
     _peak_rss_bytes,
 )
-from neuron_graph_rag.engine import NeuronGraphRAG
-from neuron_graph_rag.models import DocumentNode
-from neuron_graph_rag.retrieval import DenseRetriever
+from neuron_tickets_library.engine import NeuronTicketsLibrary
+from neuron_tickets_library.models import DocumentNode
+from neuron_tickets_library.retrieval import DenseRetriever
 
 
 class FakeE5:
@@ -81,7 +81,7 @@ class CpuShortlistTests(unittest.TestCase):
 
     def test_import_and_backend_construction_are_lazy(self):
         subprocess.run(
-            [sys.executable, "-c", "from neuron_graph_rag.cpu_shortlist_retrieval import LocalPinnedE5, LocalPinnedV2M3; import sys; a=LocalPinnedE5('missing'); b=LocalPinnedV2M3('missing'); assert a._runtime is None and b._runtime is None; assert 'onnxruntime' not in sys.modules and 'transformers' not in sys.modules"],
+            [sys.executable, "-c", "from neuron_tickets_library.cpu_shortlist_retrieval import LocalPinnedE5, LocalPinnedV2M3; import sys; a=LocalPinnedE5('missing'); b=LocalPinnedV2M3('missing'); assert a._runtime is None and b._runtime is None; assert 'onnxruntime' not in sys.modules and 'transformers' not in sys.modules"],
             check=True,
         )
 
@@ -140,7 +140,7 @@ class CpuShortlistTests(unittest.TestCase):
         self.assertEqual(events[0].stage, "cache")
 
     def test_engine_opt_in_does_not_replace_default_dense_retrieval(self):
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             default_dense = engine.dense_retriever
             self.assertFalse(hasattr(engine, "search_cpu_shortlist"))
             attach_cpu_shortlist_retriever(engine, self.retriever)
@@ -151,7 +151,7 @@ class CpuShortlistTests(unittest.TestCase):
             self.assertEqual(trace.hits[0].node.node_id, "a")
             self.assertIs(engine.dense_retriever, default_dense)
             self.assertIsInstance(engine.dense_retriever, DenseRetriever)
-            with NeuronGraphRAG() as untouched:
+            with NeuronTicketsLibrary() as untouched:
                 self.assertFalse(hasattr(untouched, "search_cpu_shortlist"))
 
     def test_source_grounded_fixture_is_self_contained(self):

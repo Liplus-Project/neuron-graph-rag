@@ -2,7 +2,7 @@
 
 ## 目的と境界
 
-`tests/fixtures/d1_liplus_wiki.json` は github-rag-mcp の本番 D1 から読み取り専用で取得した、小規模な NGR 統合 fixture である。`search_docs` を文書の正本とし、FTS5 virtual table と shadow table は取得しない。`doc_edges` は fixture 内に両端 node がある edge だけを変換する。
+`tests/fixtures/d1_liplus_wiki.json` は github-rag-mcp の本番 D1 から読み取り専用で取得した、小規模な NTL 統合 fixture である。`search_docs` を文書の正本とし、FTS5 virtual table と shadow table は取得しない。`doc_edges` は fixture 内に両端 node がある edge だけを変換する。
 
 D1 は検索用の損失ありスナップショットである。content は切り詰められることがあり、binary / patchless file は diff index に存在しない場合がある。byte-exact な履歴復元の正本は GitHub とする。
 
@@ -15,7 +15,7 @@ D1 は検索用の損失ありスナップショットである。content は切
 - `doc_edges.edge_kind` → `TypedEdge.edge_type`
 - node confidence、edge weight、edge factuality → `1.0`
 
-fixture edge の `metadata.source_record` は現在の `mention` と将来の typed edge を source record として区別する。NGR core の `TypedEdge` 自体へ metadata は渡さない。
+fixture edge の `metadata.source_record` は現在の `mention` と将来の typed edge を source record として区別する。NTL core の `TypedEdge` 自体へ metadata は渡さない。
 
 ## 読み取り専用取得
 

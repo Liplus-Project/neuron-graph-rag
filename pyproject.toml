@@ -3,7 +3,7 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "neuron-graph-rag"
+name = "neuron-tickets-library"
 version = "0.1.0"
 description = "Transparent hybrid retrieval with typed graph activation and success feedback."
 readme = "README.md"
@@ -16,8 +16,10 @@ dependencies = []
 mcp = ["mcp>=2,<3"]
 
 [project.scripts]
-neuron-graph-rag = "neuron_graph_rag.cli:main"
-neuron-graph-rag-mcp = "neuron_graph_rag_mcp.server:main"
+neuron-tickets-library = "neuron_tickets_library.cli:main"
+neuron-tickets-library-mcp = "neuron_tickets_library_mcp.server:main"
+ntlib = "neuron_tickets_library.cli:main"
+ntlib-mcp = "neuron_tickets_library_mcp.server:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

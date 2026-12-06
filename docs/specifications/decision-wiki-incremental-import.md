@@ -4,7 +4,7 @@
 
 ## 境界
 
-既存の judgment store（例: `~/.ngr/db/knowledge.db`）を作り直さずに、Li+ と NGR の Decision Structure Wiki のうち索引に載った判断の差分だけを取り込む。索引に載らないページは読まない。索引と identity の規則は [Decision Wiki pilot migration](../decision-wiki-pilot-migration.md) と同じで、identity は `<repository-name>:<slug>`。
+既存の judgment store（例: `~/.ntl/db/knowledge.db`）を作り直さずに、Li+ と NTL の Decision Structure Wiki のうち索引に載った判断の差分だけを取り込む。索引に載らないページは読まない。索引と identity の規則は [Decision Wiki pilot migration](../decision-wiki-pilot-migration.md) と同じで、identity は `<repository-name>:<slug>`。
 
 書き込みは MCP の `write_judgment` と同じ domain API（`JudgmentGraph.add` / `supersede` / `reconcile_supersedes` / `update` / `archive`）を通す。judgment、revision、relation と、検索に使う `nodes` / `edges` の projection は同じ transaction で更新される。DB ファイルはその場で開いて更新し、作り直しや差し替えはしない。存在しない DB は作らない。
 
@@ -41,9 +41,9 @@ store の relation type registry で active な type だけを取り込む。ラ
 ```powershell
 python tools/import_decision_wikis_incremental.py `
   --liplus-wiki C:\path\to\liplus-language.wiki `
-  --ngr-wiki C:\path\to\neuron-graph-rag.wiki `
-  --ngr-index C:\path\to\neuron-graph-rag\docs\Decision-Structure.md `
-  --database $HOME\.ngr\db\knowledge.db
+  --ntl-wiki C:\path\to\neuron-tickets-library.wiki `
+  --ntl-index C:\path\to\neuron-tickets-library\docs\Decision-Structure.md `
+  --database $HOME\.ntl\db\knowledge.db
 ```
 
 - 既定は dry run。読み取り専用の接続で計画を作って JSON で出力し、DB には書かない。

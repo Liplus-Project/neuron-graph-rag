@@ -2,7 +2,7 @@
 
 ## 目的と前提
 
-通常 wheel は、利用者がインストールして実行する NGR の公開 API、CLI、optional MCP adapter を提供する。checkout の tool だけが使う module は checkout に残す。この追加仕様で配布境界を定義する。
+通常 wheel は、利用者がインストールして実行する NTL の公開 API、CLI、optional MCP adapter を提供する。checkout の tool だけが使う module は checkout に残す。この追加仕様で配布境界を定義する。
 
 ## 要件
 
@@ -10,7 +10,7 @@
 2. checkout の tool だけが使う module は通常 wheel から除外する。凍結済みの実験・観測 module とその runner、fixture、観測証拠は #309 で checkout から削除し、git 履歴に残す。
 3. 配布対象は module 名の印象ではなく、公開 import root、CLI、MCP、文書化された API、動的 import の監査で決める。新しい runtime module の追加は配布リストと隔離 wheel 検証を同じ変更で更新する。
 4. 新規実験専用コードは repository 直下の `experiments/` に置く。
-5. NGR の既定検索、feedback 設定、観測結果を変更しない。
+5. NTL の既定検索、feedback 設定、観測結果を変更しない。
 
 ## 受入検証
 

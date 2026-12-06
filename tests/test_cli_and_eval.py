@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import unittest
 
-from neuron_graph_rag.cli import run_demo
-from neuron_graph_rag.evaluation import evaluate
+from neuron_tickets_library.cli import run_demo
+from neuron_tickets_library.evaluation import evaluate
 
 
 class VerticalSliceTest(unittest.TestCase):

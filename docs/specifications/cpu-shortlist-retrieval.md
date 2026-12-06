@@ -1,6 +1,6 @@
 # 任意のCPU shortlist検索
 
-#246 の試作は、#244 で確認した二段検索を独立した opt-in API として提供する。既定の `NeuronGraphRAG.search()` と #230 の `attach_semantic_retriever()` は変更しない。v2-m3 の logit と既存 sparse / dense / graph score は尺度が異なるため合成せず、`search_cpu_shortlist()` は別の順位と診断を返す。
+#246 の試作は、#244 で確認した二段検索を独立した opt-in API として提供する。既定の `NeuronTicketsLibrary.search()` と #230 の `attach_semantic_retriever()` は変更しない。v2-m3 の logit と既存 sparse / dense / graph score は尺度が異なるため合成せず、`search_cpu_shortlist()` は別の順位と診断を返す。
 
 索引は multilingual-e5-small revision `614241f622f53c4eeff9890bdc4f31cfecc418b3` を固定する。文書 path、filename、title、ATX heading chain を本文窓へ付加し、Unicode code point 480文字、overlap 80文字で末尾まで分割する。chunk embedding の正規化平均を document centroid とし、SQLite cache に model identity、構造化規則、node ID、path、本文 SHA-256、chunk 範囲、embedding を保存する。更新は content identity が変わった文書だけを再計算し、削除済み文書は同じ transaction で除く。schema / model / 規則が一致しない cache は明示的な `error` または caller が選んだ全再構築だけを許可する。
 
