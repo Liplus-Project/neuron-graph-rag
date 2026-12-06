@@ -124,9 +124,4 @@ $digest = (Get-FileHash $setupFile -Algorithm SHA256).Hash.ToLowerInvariant()
 $setupBytes = (Get-Item $setupFile).Length
 Write-Output "SETUP_SIZE_BYTES=$setupBytes"
 "$digest *$fileName" | Set-Content -Path "$setupFile.sha256" -Encoding ascii
-# Rename transition (#361): the same installer bytes under the pre-rename asset name,
-# which updaters installed before the rename look for.
-$legacyFileName = "NGR-$version-windows-x64-$Flavor-setup.exe"
-Copy-Item -LiteralPath $setupFile -Destination (Join-Path $outputRoot $legacyFileName)
-"$digest *$legacyFileName" | Set-Content -Path (Join-Path $outputRoot "$legacyFileName.sha256") -Encoding ascii
-@{ schema = 'ntl.windows-package/v1'; version = $version; flavor = $Flavor; setup_file = $fileName; legacy_setup_file = $legacyFileName; sha256 = $digest; size = $setupBytes; bundle_size_bytes = $bundleBytes } | ConvertTo-Json | Set-Content -Path (Join-Path $outputRoot 'package-manifest.json') -Encoding utf8
+@{ schema = 'ntl.windows-package/v1'; version = $version; flavor = $Flavor; setup_file = $fileName; sha256 = $digest; size = $setupBytes; bundle_size_bytes = $bundleBytes } | ConvertTo-Json | Set-Content -Path (Join-Path $outputRoot 'package-manifest.json') -Encoding utf8

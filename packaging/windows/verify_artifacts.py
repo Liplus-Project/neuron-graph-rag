@@ -34,15 +34,6 @@ def verify(root: Path, version_file: Path) -> None:
         sidecar = (directory / f"{name}.sha256").read_text(encoding="ascii").strip()
         if sidecar != f"{digest} *{name}":
             raise ValueError(f"SHA-256 sidecar mismatch: {flavor}")
-        # Rename transition (#361): the pre-rename asset name carries the same bytes.
-        legacy = f"NGR-{version}-windows-x64-{flavor}-setup.exe"
-        if manifest.get("legacy_setup_file") != legacy:
-            raise ValueError(f"legacy installer name mismatch: {flavor}")
-        with (directory / legacy).open("rb") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != digest:
-                raise ValueError(f"legacy installer differs: {flavor}")
-        if (directory / f"{legacy}.sha256").read_text(encoding="ascii").strip() != f"{digest} *{legacy}":
-            raise ValueError(f"legacy SHA-256 sidecar mismatch: {flavor}")
         print(f"VERIFIED_{flavor.upper()}={name} sha256:{digest}")
 
 

@@ -8,7 +8,7 @@ Windows x64 の利用者が checkout と開発用 Python を用意せず、共�
 
 - `NTL-<version>-windows-x64-cpu-setup.exe` と `NTL-<version>-windows-x64-cuda-setup.exe`。`version` は `packaging/windows/release-version.txt` から読み取り、隔離した配布用 source の package metadata に反映する。ハッシュ登録済みの原本 `pyproject.toml` は変更しない。各 EXE に `*.exe.sha256` を添える。ハッシュ行は SHA-256 とファイル名を記す。
 - 配布出力 `package-manifest.json` は `schema: ntl.windows-package/v1`, `version`, `flavor`, `setup_file`, `sha256`, `size`（bytes）、`bundle_size_bytes`（onedir の総 bytes）を持つ。配布許諾のゲートを通過した場合だけ CI artifact として upload する。インストール先の `NTL.exe` と同じディレクトリには `schema`, `version`, `flavor` を持つ manifest を置く。セットアップ自身の digest をセットアップ内 manifest に含める循環はしない。
-- 名前の変更（#361）の移行期間は、同じバイトのセットアップを旧名 `NGR-<version>-windows-x64-<flavor>-setup.exe` と `.sha256` でも出力し、manifest の `legacy_setup_file` に記す。`verify_artifacts.py` は旧名の資産が新名と同じ digest であることを確認する。
+- 名前の変更（#361）後のセットアップは新名 `NTL-<version>-windows-x64-<flavor>-setup.exe` だけを出力し、旧名 `NGR-...` の複製は作らない（旧 NGR 版の更新機能は新しいリポジトリの URL を拒否するため、複製は効果がない。#370）。
 - `NTL.exe --version` と MCP 初期化時の server version は、実行形式に含めた配布 metadata の version を表示する。公開 GitHub Release への asset 添付と Latest の変更はこの workflow の範囲外。
 
 同じ導入先への更新では、インストーラーが所有する `{app}\_internal\neuron_tickets_library-*.dist-info` だけを `[InstallDelete]` でファイル配置前に除去する。現在版の metadata も含めて除去し、続く `[Files]` で新しい bundle の metadata を配置する。他 distribution の metadata、runtime、ユーザー DB、`.ntl`、モデル、token、native client 設定は削除対象に含めない。`_internal` 全体や `*.dist-info` 全般へ削除範囲を広げない。
