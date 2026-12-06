@@ -31,12 +31,9 @@ class WindowsPackageArtifactTest(unittest.TestCase):
             (directory / name).write_bytes(content)
             digest = hashlib.sha256(content).hexdigest()
             (directory / f"{name}.sha256").write_text(f"{digest} *{name}\n", encoding="ascii")
-            legacy = f"NGR-0.2.1-windows-x64-{flavor}-setup.exe"
-            (directory / legacy).write_bytes(content)
-            (directory / f"{legacy}.sha256").write_text(f"{digest} *{legacy}\n", encoding="ascii")
             (directory / "package-manifest.json").write_text(json.dumps({
                 "schema": "ntl.windows-package/v1", "version": "0.2.1", "flavor": flavor,
-                "setup_file": name, "legacy_setup_file": legacy, "sha256": digest, "size": len(content),
+                "setup_file": name, "sha256": digest, "size": len(content),
             }), encoding="utf-8")
 
     def _verify(self) -> subprocess.CompletedProcess[str]:
@@ -55,13 +52,6 @@ class WindowsPackageArtifactTest(unittest.TestCase):
         result = self._verify()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("installer digest or size mismatch: cuda", result.stderr)
-
-    def test_rejects_legacy_installer_that_differs(self) -> None:
-        legacy = self.artifacts / "ntl-windows-cpu" / "NGR-0.2.1-windows-x64-cpu-setup.exe"
-        legacy.write_bytes(b"other")
-        result = self._verify()
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("legacy installer differs: cpu", result.stderr)
 
     def test_rejects_missing_flavor(self) -> None:
         directory = self.artifacts / "ntl-windows-cuda"
