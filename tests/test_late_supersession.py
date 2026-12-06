@@ -6,9 +6,9 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-from neuron_graph_rag import FeedbackLedger, JudgmentContractError, NeuronGraphRAG, SourceUseEvent
-from neuron_graph_rag.decision_wiki_incremental import apply_plan, build_plan, scope_plan
-from neuron_graph_rag.decision_wiki_import import DecisionWikiImportError
+from neuron_tickets_library import FeedbackLedger, JudgmentContractError, NeuronTicketsLibrary, SourceUseEvent
+from neuron_tickets_library.decision_wiki_incremental import apply_plan, build_plan, scope_plan
+from neuron_tickets_library.decision_wiki_import import DecisionWikiImportError
 from tests import test_decision_wiki_incremental as incremental
 from tests.test_decision_wiki_incremental import _link
 from tests import test_judgments as domain
@@ -27,7 +27,7 @@ class StoredSuccessorTests(unittest.TestCase):
         )
 
     def test_preserves_history_learning_bindings_and_current_payload(self):
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             self.populate(engine)
             trace = engine.search("Existing conclusion", limit=4)
             FeedbackLedger(engine).record_source_use(
@@ -69,7 +69,7 @@ class StoredSuccessorTests(unittest.TestCase):
                              {"successor", "base"})
 
     def test_rejects_bad_inputs_and_conflicts_atomically(self):
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             self.populate(engine)
             engine.judgments.add("rival", "Rival", "Reason", PROVENANCE)
             engine.judgments.supersede("base", "taker", "Taker", "Reason", PROVENANCE, expected_revision=1)
@@ -91,7 +91,7 @@ class StoredSuccessorTests(unittest.TestCase):
                     self.assertEqual(domain.JudgmentGraphTests._persistent_state(engine), before)
 
     def test_cycle_and_inactive_successor_are_rejected(self):
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             self.populate(engine)
             engine.judgments.update("left", "Left", "Reason", PROVENANCE, expected_revision=1,
                                     relations=[{"target_id": "successor", "relation_type": "supersedes"}])
@@ -104,7 +104,7 @@ class StoredSuccessorTests(unittest.TestCase):
                 engine.judgments.reconcile_supersedes("successor", [("right", 1)], expected_revision=1)
 
     def test_exception_during_multi_predecessor_write_rolls_back_every_table(self):
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             self.populate(engine)
             engine.store.connection.execute(
                 "CREATE TRIGGER reject_right BEFORE UPDATE ON judgments WHEN NEW.judgment_id='right' "
@@ -120,7 +120,7 @@ class StoredSuccessorTests(unittest.TestCase):
     def test_another_writer_cannot_change_versions_between_validation_reads(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "concurrency.sqlite"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 self.populate(engine)
                 competing = sqlite3.connect(database, timeout=0.01)
                 require = engine.judgments._require
@@ -170,7 +170,7 @@ class LatePredecessorImportTests(unittest.TestCase):
 
     def test_revised_predecessor_expected_revision_tracks_the_write_order(self):
         self.successor_first()
-        with NeuronGraphRAG(self.database) as engine:
+        with NeuronTicketsLibrary(self.database) as engine:
             plan = build_plan(engine.store.connection, (self.wiki.source(),))
             entry = plan["_entries"]["one:late"]
             engine.judgments.add("one:late", entry.statement, entry.page, entry.provenance())
@@ -184,7 +184,7 @@ class LatePredecessorImportTests(unittest.TestCase):
     def test_scoped_plan_omits_unrelated_edge_additions(self):
         self.successor_first()
         self._restate("one:old", [])
-        with NeuronGraphRAG(self.database) as engine:
+        with NeuronTicketsLibrary(self.database) as engine:
             with engine.store.transaction() as connection:
                 full = build_plan(connection, (self.wiki.source(),))
                 self.assertEqual(full["counts"]["add_edges"], 1)
@@ -199,7 +199,7 @@ class LatePredecessorImportTests(unittest.TestCase):
 
     def test_stale_reconciliation_rolls_back_prior_additions(self):
         self.successor_first()
-        with NeuronGraphRAG(self.database) as engine:
+        with NeuronTicketsLibrary(self.database) as engine:
             plan = build_plan(engine.store.connection, (self.wiki.source(),))
             plan["operations"][-1]["expected_revision"] += 1
             before = domain.JudgmentGraphTests._persistent_state(engine)
@@ -219,7 +219,7 @@ class LatePredecessorImportTests(unittest.TestCase):
 
     def test_scope_rejects_a_required_stored_successor_that_cannot_reconcile(self):
         self.successor_first()
-        with NeuronGraphRAG(self.database) as engine:
+        with NeuronTicketsLibrary(self.database) as engine:
             engine.judgments.archive("one:successor", expected_revision=1)
             plan = build_plan(engine.store.connection, (self.wiki.source(),))
             with self.assertRaisesRegex(DecisionWikiImportError, "unresolved supersession"):

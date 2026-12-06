@@ -440,7 +440,7 @@ def assert_connected(fixture: dict[str, Any]) -> None:
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Acquire a deterministic, read-only D1 fixture for NGR validation."
+        description="Acquire a deterministic, read-only D1 fixture for NTL validation."
     )
     parser.add_argument("--database", default="github-rag-fts")
     parser.add_argument("--repo", action="append", required=True)

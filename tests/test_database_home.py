@@ -13,15 +13,15 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from neuron_graph_rag import NeuronGraphRAG
-from neuron_graph_rag.database_home import (
+from neuron_tickets_library import NeuronTicketsLibrary
+from neuron_tickets_library.database_home import (
     DatabaseResolution,
     migrate_database,
     prepare_database,
     resolve_database,
     resolve_database_path,
 )
-from neuron_graph_rag.storage import (
+from neuron_tickets_library.storage import (
     FILE_BUSY_TIMEOUT_MILLISECONDS,
     SQLiteStore,
 )
@@ -37,7 +37,7 @@ class DatabaseHomeTest(unittest.TestCase):
         self.temporary.cleanup()
 
     def test_path_precedence_and_home_expansion(self) -> None:
-        environment = {"NGR_DATABASE": "~/environment.db"}
+        environment = {"NTL_DATABASE": "~/environment.db"}
         command_line = resolve_database(
             "~/command-line.db", environ=environment, home=self.home
         )
@@ -48,10 +48,10 @@ class DatabaseHomeTest(unittest.TestCase):
         self.assertEqual(command_line.source, "command_line")
         self.assertEqual(from_environment.path, self.home / "environment.db")
         self.assertEqual(from_environment.source, "environment")
-        self.assertEqual(default.path, self.home / ".ngr" / "db" / "knowledge.db")
+        self.assertEqual(default.path, self.home / ".ntl" / "db" / "knowledge.db")
         self.assertEqual(default.source, "default")
         self.assertEqual(
-            resolve_database_path(None, environ={"NGR_DATABASE": ""}, home=self.home),
+            resolve_database_path(None, environ={"NTL_DATABASE": ""}, home=self.home),
             default.path,
         )
 
@@ -132,7 +132,7 @@ class DatabaseHomeTest(unittest.TestCase):
     def test_migration_creates_checked_backup_and_destination(self) -> None:
         source = self.root / "legacy" / "knowledge.db"
         source.parent.mkdir()
-        with NeuronGraphRAG(source) as engine:
+        with NeuronTicketsLibrary(source) as engine:
             engine.add_document("shared", "shared database home")
         destination = self.root / "new-home" / "knowledge.db"
         backup = self.root / "backup" / "knowledge.before-migration.db"
@@ -160,7 +160,7 @@ class DatabaseHomeTest(unittest.TestCase):
 
     def test_migration_refuses_existing_outputs_before_writing(self) -> None:
         source = self.root / "source.db"
-        with NeuronGraphRAG(source):
+        with NeuronTicketsLibrary(source):
             pass
         destination = self.root / "destination.db"
         destination.write_bytes(b"existing destination")
@@ -186,7 +186,7 @@ class DatabaseHomeTest(unittest.TestCase):
 
     def test_migration_cli_requires_explicit_paths_and_reports_integrity(self) -> None:
         source = self.root / "source.db"
-        with NeuronGraphRAG(source) as engine:
+        with NeuronTicketsLibrary(source) as engine:
             engine.add_document("cli", "migration CLI")
         destination = self.root / "destination.db"
         backup = self.root / "backup.db"

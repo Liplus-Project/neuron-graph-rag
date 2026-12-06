@@ -9,8 +9,8 @@ from contextlib import closing
 from pathlib import Path
 from typing import Callable, Iterable
 
-from neuron_graph_rag import NeuronGraphRAG
-from neuron_graph_rag.decision_wiki_import import (
+from neuron_tickets_library import NeuronTicketsLibrary
+from neuron_tickets_library.decision_wiki_import import (
     WikiSource,
     build_payload,
     deterministic_json,
@@ -70,7 +70,7 @@ def publish_bundle(
         if failure_hook:
             failure_hook("after_database")
 
-        with NeuronGraphRAG(temporary[database]) as engine:
+        with NeuronTicketsLibrary(temporary[database]) as engine:
             first_export = deterministic_json(engine.judgments.export())
             second_export = deterministic_json(engine.judgments.export())
         if first_export != second_export:
@@ -111,9 +111,9 @@ def publish_bundle(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Import indexed Decision Structure Wiki entries")
     parser.add_argument("--liplus-wiki", type=Path, required=True)
-    parser.add_argument("--ngr-wiki", type=Path, required=True)
+    parser.add_argument("--ntl-wiki", "--ngr-wiki", dest="ntl_wiki", type=Path, required=True)
     parser.add_argument("--liplus-index", type=Path)
-    parser.add_argument("--ngr-index", type=Path)
+    parser.add_argument("--ntl-index", "--ngr-index", dest="ntl_index", type=Path)
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--export", dest="export_path", type=Path, required=True)
     parser.add_argument("--backup", dest="backup_path", type=Path, required=True)
@@ -121,7 +121,8 @@ def main() -> None:
     arguments = parser.parse_args()
     sources = (
         WikiSource("Liplus-Project/liplus-language", arguments.liplus_wiki, arguments.liplus_index or arguments.liplus_wiki / "Decision-Structure.md", _commit(arguments.liplus_wiki)),
-        WikiSource("Liplus-Project/neuron-graph-rag", arguments.ngr_wiki, arguments.ngr_index or arguments.ngr_wiki / "Decision-Structure.md", _commit(arguments.ngr_wiki)),
+        # Recorded judgment key: the pre-rename slug stays the store identity (#361).
+        WikiSource("Liplus-Project/neuron-graph-rag", arguments.ntl_wiki, arguments.ntl_index or arguments.ntl_wiki / "Decision-Structure.md", _commit(arguments.ntl_wiki)),
     )
     try:
         publish_bundle(

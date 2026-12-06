@@ -7,9 +7,9 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from neuron_graph_rag import NeuronGraphRAG
-from neuron_graph_rag.decision_wiki_import import WikiSource, build_payload, import_atomically
-from neuron_graph_rag.decision_wiki_incremental import parse_edges
+from neuron_tickets_library import NeuronTicketsLibrary
+from neuron_tickets_library.decision_wiki_import import WikiSource, build_payload, import_atomically
+from neuron_tickets_library.decision_wiki_incremental import parse_edges
 from tools.import_decision_wikis_incremental import dry_run, write
 
 
@@ -68,7 +68,7 @@ class IncrementalImportTests(unittest.TestCase):
         self._directory.cleanup()
 
     def _judgment(self, identity: str) -> dict:
-        with NeuronGraphRAG(self.database) as engine:
+        with NeuronTicketsLibrary(self.database) as engine:
             return engine.judgments.get(identity)
 
     def _count(self) -> int:
@@ -102,7 +102,7 @@ class IncrementalImportTests(unittest.TestCase):
         self.assertEqual(added["provenance"]["wiki_commit"], "b" * 40)
         self.assertEqual(added["provenance"]["import_mode"], "incremental")
         self.assertEqual([(r["relation_type"], r["target_id"]) for r in added["relations"]], [("depends_on", "one:z-new")])
-        with NeuronGraphRAG(self.database) as engine:
+        with NeuronTicketsLibrary(self.database) as engine:
             self.assertEqual(engine.store.get_node("one:a-new").text.split("\n")[0], "A new")
         again = write((self.wiki.source("b" * 40),), self.database)
         self.assertEqual(again["written"], [])
@@ -211,7 +211,7 @@ class IncrementalImportTests(unittest.TestCase):
         self.assertEqual(self._judgment("one:old")["superseded_by"], "one:p-new")
 
     def test_changed_on_both_sides_is_listed_and_not_written(self) -> None:
-        with NeuronGraphRAG(self.database) as engine:
+        with NeuronTicketsLibrary(self.database) as engine:
             engine.judgments.update(
                 "one:old", "Store-side rewrite", "Edited through write_judgment",
                 {"source": "dialogue"}, expected_revision=1,
@@ -264,7 +264,7 @@ class IncrementalImportTests(unittest.TestCase):
 
     def _restate(self, identity: str, relations: list[dict[str, str]], **content: object) -> None:
         """Write a revision with the given relations; content defaults to the current one."""
-        with NeuronGraphRAG(self.database) as engine:
+        with NeuronTicketsLibrary(self.database) as engine:
             current = engine.judgments.get(identity)
             engine.judgments.update(
                 identity, content.get("statement", current["statement"]),

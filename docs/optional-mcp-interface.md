@@ -2,19 +2,19 @@
 
 ## 1. Status and purpose
 
-この文書は、MCP 対応 AI が Neuron Graph RAG（NGR）を検索し、実際に利用した source と後から判明した結果を返すための、既存 tool 契約を定義する。直接 local stdio に加え、共有ローカル Streamable HTTP と接続時起動 stdio の入口も実装済みである。追加 tool と運用境界は[共有ローカル MCP 仕様](https://github.com/Liplus-Project/neuron-graph-rag/blob/main/docs/specifications/shared-local-mcp.md)を参照する。
+この文書は、MCP 対応 AI が Neuron Tickets Library（NTL）を検索し、実際に利用した source と後から判明した結果を返すための、既存 tool 契約を定義する。直接 local stdio に加え、共有ローカル Streamable HTTP と接続時起動 stdio の入口も実装済みである。追加 tool と運用境界は[共有ローカル MCP 仕様](https://github.com/Liplus-Project/neuron-tickets-library/blob/main/docs/specifications/shared-local-mcp.md)を参照する。
 
 この契約は次を意味しない。
 
-- MCP SDK が NGR core の必須依存である
+- MCP SDK が NTL core の必須依存である
 - remote deployment の認証方式や公開 endpoint が決定済みである
 - delayed outcome が既定 policy で現在の edge weight を自動的に減算または巻き戻す
 
-`src/neuron_graph_rag_mcp/` の optional adapter がこの契約を local stdio と共有ローカル HTTP で実装する。`pip install -e '.[mcp]'` で追加依存を導入し、stdio は `neuron-graph-rag-mcp`、HTTP は `neuron-graph-rag-mcp --http` で起動する。NGR core は引き続き Python 標準ライブラリだけで動作する。
+`src/neuron_tickets_library_mcp/` の optional adapter がこの契約を local stdio と共有ローカル HTTP で実装する。`pip install -e '.[mcp]'` で追加依存を導入し、stdio は `neuron-tickets-library-mcp`、HTTP は `neuron-tickets-library-mcp --http` で起動する。NTL core は引き続き Python 標準ライブラリだけで動作する。
 
 ### Shared database home
 
-stdio / HTTP CLI の database path 解決順は、明示 `--database`、`NGR_DATABASE`、`~/.ngr/config.json` の `database`、既定 `~/.ngr/db/knowledge.db` とする。`--database` と環境変数は `~` を user home へ展開し、config の相対 path は `~/.ngr` 基準で解決する。未移行の旧 `~/.ngrdb/knowledge.db` が存在する場合、既定解決は拒否され `--migrate-home --confirm-stopped` を求める。最後の既定値を使うときだけ adapter が `~/.ngr/db` を作成する。明示 path を渡す既存起動は同じ path を使い、core library の `:memory:` 既定は変更しない。
+stdio / HTTP CLI の database path 解決順は、明示 `--database`、`NTL_DATABASE`、`~/.ntl/config.json` の `database`、既定 `~/.ntl/db/knowledge.db` とする。`--database` と環境変数は `~` を user home へ展開し、config の相対 path は `~/.ntl` 基準で解決する。未移行の旧 `~/.ngrdb/knowledge.db` が存在する場合、既定解決は拒否され `--migrate-home --confirm-stopped` を求める。最後の既定値を使うときだけ adapter が `~/.ntl/db` を作成する。明示 path を渡す既存起動は同じ path を使い、core library の `:memory:` 既定は変更しない。
 
 file-backed SQLite connection は `journal_mode=WAL` と `busy_timeout=5000` milliseconds を適用し、foreign key、schema initialization、transaction commit、failure rollback の既存保証を維持する。保証する共有範囲は同一端末・同一ユーザーの local filesystem だけであり、network drive、cloud sync、remote deployment、分散 write は含めない。`:memory:` connection と read-only snapshot acquisition はこの connection policy の対象外である。
 
@@ -25,13 +25,13 @@ file-backed SQLite connection は `journal_mode=WAL` と `busy_timeout=5000` mil
 The stdio CLI accepts two process-local feedback settings:
 
 ```bash
-neuron-graph-rag-mcp \
+neuron-tickets-library-mcp \
   --database /absolute/path/to/knowledge.db \
   --relation-feedback-evidence-quorum 3 \
   --sibling-feedback-normalization 1.0
 ```
 
-`--relation-feedback-evidence-quorum` accepts positive integers and defaults to `1`. `--sibling-feedback-normalization` accepts finite values from `0.0` through `1.0` and defaults to `0.0`. The CLI validates both values before opening the SQLite database, then constructs the explicit `neuron_graph_rag.evidence_feedback.EngineConfig` used by that server process.
+`--relation-feedback-evidence-quorum` accepts positive integers and defaults to `1`. `--sibling-feedback-normalization` accepts finite values from `0.0` through `1.0` and defaults to `0.0`. The CLI validates both values before opening the SQLite database, then constructs the explicit `neuron_tickets_library.evidence_feedback.EngineConfig` used by that server process.
 
 When sibling normalization is positive, the MCP `search` tool uses `search_channels(...).relation` and returns that relation trace through the existing MCP search result schema. This preserves the relation provenance required by candidate feedback normalization. At the default normalization `0.0`, the tool continues to use the existing hybrid `search()` path.
 
@@ -40,7 +40,7 @@ Omitting both options preserves the existing immediate-reinforcement and no-sibl
 confirmed-triggered diminishing candidate は、次の二つを同時に明示した process だけで有効になる。
 
 ```bash
-neuron-graph-rag-mcp \
+neuron-tickets-library-mcp \
   --database /absolute/path/to/knowledge.db \
   --confirmed-outcome-reinforcement \
   --confirmation-decay-ratio 0.5
@@ -51,7 +51,7 @@ ratio は `0 < r < 1` とし、flag と ratio の片方だけを指定した起�
 soft-start candidate は次の三値を同時に明示した process だけで有効になる。
 
 ```bash
-neuron-graph-rag-mcp \
+neuron-tickets-library-mcp \
   --database /absolute/path/to/knowledge.db \
   --soft-start-feedback-reinforcement \
   --soft-start-feedback-ratio 0.25 \
@@ -63,7 +63,7 @@ soft-start ratio と confirmation decay は有限の `0 < value < 1` とし、co
 outcome-driven deactivation candidate は上のsoft-start三値に次のflagを追加したprocessだけで有効になる。
 
 ```bash
-neuron-graph-rag-mcp \
+neuron-tickets-library-mcp \
   --database /absolute/path/to/knowledge.db \
   --soft-start-feedback-reinforcement \
   --soft-start-feedback-ratio 0.25 \
@@ -73,11 +73,11 @@ neuron-graph-rag-mcp \
 
 帰属可能な`corrected` / `rolled_back`はcredited deltaと同一contributionのsibling normalization deltaを一体で逆適用し、`superseded`はedgeをdormantにする。後続`confirmed`は保存済みpathを再活性化する。MCP receiptは`deactivation_applied`、`reversed_contributions`、`dormancy_changes`、`reactivated_edges`をcoreと同じ形で返す。既定時のaudit-only動作とdescriptionは変更しない。詳細は[Outcome-driven feedback deactivation](outcome-driven-feedback-deactivation.md)を正本とする。
 
-共有 HTTP サービス（`--shared` が起動する `--http` と手動 `--http`）は上の CLI flag を受け取らず、soft-start、deactivation、sibling normalization を `~/.ngr/config.json` の `soft_start_feedback_reinforcement`、`soft_start_feedback_ratio`、`confirmation_decay_ratio`、`outcome_driven_feedback_deactivation`、`sibling_feedback_normalization` から読む。検証規則は上の stdio CLI と同じで、sibling normalization は soft-start と独立に `0.0` から `1.0` を受け付ける。confirmed-only と evidence quorum は設定項目に含めない。項目がない設定は default-off のままである。項目、検証、identity の規則は[共通ホーム仕様](https://github.com/Liplus-Project/neuron-graph-rag/blob/main/docs/specifications/shared-home.md)を正本とする。
+共有 HTTP サービス（`--shared` が起動する `--http` と手動 `--http`）は上の CLI flag を受け取らず、soft-start、deactivation、sibling normalization を `~/.ntl/config.json` の `soft_start_feedback_reinforcement`、`soft_start_feedback_ratio`、`confirmation_decay_ratio`、`outcome_driven_feedback_deactivation`、`sibling_feedback_normalization` から読む。検証規則は上の stdio CLI と同じで、sibling normalization は soft-start と独立に `0.0` から `1.0` を受け付ける。confirmed-only と evidence quorum は設定項目に含めない。項目がない設定は default-off のままである。項目、検証、identity の規則は[共通ホーム仕様](https://github.com/Liplus-Project/neuron-tickets-library/blob/main/docs/specifications/shared-home.md)を正本とする。
 
 ## 2. Protocol envelope
 
-MCP の初期化時に、Neuron Graph RAG を同じ PC の AI セッション間で情報を共有するために使えることを案内する。別のセッションで決めた方針や引き継ぎの前提を確認する必要があるときは、読み取り専用の `search_judgments` を使う。この検索に定例の起動時手順は設けない。資料検索で得た `trace_id` は、既存の利用報告と後続の結果報告に使う。
+MCP の初期化時に、Neuron Tickets Library を同じ PC の AI セッション間で情報を共有するために使えることを案内する。別のセッションで決めた方針や引き継ぎの前提を確認する必要があるときは、読み取り専用の `search_judgments` を使う。この検索に定例の起動時手順は設けない。資料検索で得た `trace_id` は、既存の利用報告と後続の結果報告に使う。
 
 `--shared` の stdio プロキシは、共有 HTTP サービスの初期化応答に含まれる案内をクライアントに中継する。
 
@@ -89,7 +89,7 @@ MCP の初期化時に、Neuron Graph RAG を同じ PC の AI セッション間
 
 ```json
 {
-  "contract_version": "ngr.mcp.feedback/v1"
+  "contract_version": "ntl.mcp.feedback/v1"
 }
 ```
 
@@ -127,7 +127,7 @@ judgment 専用三 tool は通常 `search` の feedback loop から分離され�
 
 relation type registry の二 tool も通常の retrieval / feedback loop から分離する。`read_relation_type_registry` は `list`、`get`、`validate` を提供し、成功・失敗とも persistent table を変更しない。`validate` は active type に warning なし、未知 type に `unknown_relation_type`、deprecated type に `deprecated_relation_type` を返す。`write_relation_type_registry` は definition、namespace、provenance、lifecycle と `expected_revision` を atomic domain API へ渡し、stale update を既存 error envelope の `invalid_argument` として fail closed にする。warning は advisory-only で relation assertion を拒否しない。
 
-共有チケットの四 tool も通常の retrieval / feedback loop と judgment から分離する。要求と合格条件は[共有チケット型ナレッジベースの要求仕様](https://github.com/Liplus-Project/neuron-graph-rag/blob/main/docs/requirements/shared-ticket-knowledge-base.md)が定める。チケットの失敗は既存 error envelope に `details`（`ticket_id`、`current_revision`、`owner`）を添えて返し、code は `ticket_not_found`、`stale_revision`（`retryable=true`）、`ticket_claimed`、`not_owner`、`invalid_argument` とする。
+共有チケットの四 tool も通常の retrieval / feedback loop と judgment から分離する。要求と合格条件は[共有チケット型ナレッジベースの要求仕様](https://github.com/Liplus-Project/neuron-tickets-library/blob/main/docs/requirements/shared-ticket-knowledge-base.md)が定める。チケットの失敗は既存 error envelope に `details`（`ticket_id`、`current_revision`、`owner`）を添えて返し、code は `ticket_not_found`、`stale_revision`（`retryable=true`）、`ticket_claimed`、`not_owner`、`invalid_argument` とする。
 
 judgment relation output は既存 `target_id` と `relation_type` に加え、適用時の `relation_type_revision`（未知 type は `null`）と常に `explicit` の `assertion_kind` を返す。judgment output の `advisory_warnings` と registry tool output は `code`、`message`、`relation_type`、`relation_type_revision`、`lifecycle` だけを持ち、未知 field を許可しない。v0 は inferred assertion を返さず、canonical relation table に保存しない。
 
@@ -135,7 +135,7 @@ judgment relation output は既存 `target_id` と `relation_type` に加え、�
 
 ### 3.1 `trace_id`
 
-- NGR core が `search` ごとに発行する opaque identifier
+- NTL core が `search` ごとに発行する opaque identifier
 - v1 では小文字 hexadecimal 32 文字、pattern は `^[0-9a-f]{32}$`
 - client は生成、短縮、case 変換、別 trace からの流用をしない
 - feedback tool は identifier の形式に加え、保存済み retrieval trace の存在を確認する
@@ -144,7 +144,7 @@ judgment relation output は既存 `target_id` と `relation_type` に加え、�
 
 - 1 文字以上 512 文字以下の文字列
 - NUL と C0 control character を含めない
-- path や URL として解釈せず、NGR node の opaque key として完全一致で扱う
+- path や URL として解釈せず、NTL node の opaque key として完全一致で扱う
 - feedback tool では、指定した `trace_id` の検索結果に含まれることを確認する
 
 ### 3.3 `idempotency_key`
@@ -163,7 +163,7 @@ judgment relation output は既存 `target_id` と `relation_type` に加え、�
 
 ### 3.5 Trace handle retention
 
-永続 SQLite database を使う現在の NGR core は retrieval trace を時間で自動削除せず、TTL も持たない。したがって標準の persistent deployment では `trace_id` に自動 expiry はない。database の削除、置換、明示的な cleanup は保存状態そのものを失わせるため、その後の feedback は `unknown_trace` になる。
+永続 SQLite database を使う現在の NTL core は retrieval trace を時間で自動削除せず、TTL も持たない。したがって標準の persistent deployment では `trace_id` に自動 expiry はない。database の削除、置換、明示的な cleanup は保存状態そのものを失わせるため、その後の feedback は `unknown_trace` になる。
 
 adapter または deployment が独自 retention を設ける場合は、次をすべて満たす。
 
@@ -180,7 +180,7 @@ source-use は一つの順序付き状態として扱う。
 
 | stage | 意味 | 発生主体 | reinforcement |
 | --- | --- | --- | --- |
-| `retrieved` | `search` の結果に候補として返った | NGR | なし |
+| `retrieved` | `search` の結果に候補として返った | NTL | なし |
 | `selected` | consuming AI が詳細確認する source として選んだ | client | なし |
 | `validated` | exact source を確認し、現在の判断材料として利用可能と判定した | client | なし |
 | `used` | 最終回答、実装判断、レビュー判断などの根拠として実際に利用した | client | 既定 policy は新規遷移時に独立 evidence を記録して quorum 到達後に強化。confirmed-only candidate は履歴のみ。soft-start candidate は最初の credited edge に provisional update を一回だけ適用 |
@@ -193,14 +193,14 @@ source-use は一つの順序付き状態として扱う。
 
 ### 5.1 Meaning
 
-query に対して NGR core の hybrid retrieval と graph activation propagation を実行し、検索 trace と説明可能な hit を返す。候補が返ったことは `retrieved` の観測であり、source-use や成功を意味しない。
+query に対して NTL core の hybrid retrieval と graph activation propagation を実行し、検索 trace と説明可能な hit を返す。候補が返ったことは `retrieved` の観測であり、source-use や成功を意味しない。
 
 ### 5.2 Normative model-facing description
 
 自動 expiry を持たない標準の persistent core では、次を exact `description` とする。
 
 ```text
-Search Neuron Graph RAG and return ranked source candidates with a trace_id. Returned hits are only retrieved candidates: retrieval does not mean a source was selected, validated, or used, and search alone never reinforces graph weights. Retain trace_id until feedback is complete. After a returned source is actually used in a downstream answer, implementation decision, or review, call record_source_use with that trace_id and node_id using stage used; record selected and validated when those earlier transitions occur. In the persistent NGR core, trace handles do not expire automatically.
+Search Neuron Tickets Library and return ranked source candidates with a trace_id. Returned hits are only retrieved candidates: retrieval does not mean a source was selected, validated, or used, and search alone never reinforces graph weights. Retain trace_id until feedback is complete. After a returned source is actually used in a downstream answer, implementation decision, or review, call record_source_use with that trace_id and node_id using stage used; record selected and validated when those earlier transitions occur. In the persistent NTL core, trace handles do not expire automatically.
 ```
 
 deployment が retention を設ける場合は、上の最後の sentence だけを、具体値を含む次の形へ置き換える。`<retention policy>` を literal のまま公開してはならない。
@@ -215,7 +215,7 @@ In this deployment, trace handles expire <retention policy>; feedback after expi
 
 ```json
 {
-  "contract_version": "ngr.mcp.feedback/v1",
+  "contract_version": "ntl.mcp.feedback/v1",
   "query": "How was decision D17 implemented?",
   "limit": 5
 }
@@ -223,7 +223,7 @@ In this deployment, trace handles expire <retention policy>; feedback after expi
 
 | field | required | validation |
 | --- | --- | --- |
-| `contract_version` | yes | literal `ngr.mcp.feedback/v1` |
+| `contract_version` | yes | literal `ntl.mcp.feedback/v1`（改名前の `ngr.mcp.feedback/v1` も受け付け、応答は `ntl.mcp.feedback/v1` を返す） |
 | `query` | yes | trim 後 1 文字以上 8192 文字以下 |
 | `limit` | no | integer、1 以上 100 以下、default `5` |
 
@@ -231,7 +231,7 @@ In this deployment, trace handles expire <retention policy>; feedback after expi
 
 ```json
 {
-  "contract_version": "ngr.mcp.feedback/v1",
+  "contract_version": "ntl.mcp.feedback/v1",
   "trace_id": "0123456789abcdef0123456789abcdef",
   "query": "How was decision D17 implemented?",
   "created_at": 1785312000.0,
@@ -281,9 +281,9 @@ In this deployment, trace handles expire <retention policy>; feedback after expi
 
 ### 5.5 Core mapping
 
-| MCP field or behavior | Current NGR API |
+| MCP field or behavior | Current NTL API |
 | --- | --- |
-| `query`, `limit` | `NeuronGraphRAG.search(query, limit=limit)` |
+| `query`, `limit` | `NeuronTicketsLibrary.search(query, limit=limit)` |
 | `trace_id`, `query`, `created_at` | `SearchTrace` |
 | `trace_expires_at` | persistent core は `null`、retention を持つ adapter が計算 |
 | `node_id`, `text`, `metadata`, `confidence` | `SearchHit.node` |
@@ -297,21 +297,21 @@ adapter は core の test 用 `now` parameter を MCP input に公開しない�
 
 ### 6.1 Meaning
 
-consuming AI が、検索結果をどこまで判断材料として利用したかを記録する。`used` への新規遷移だけを NGR core の独立 evidence に接続し、credited edge の設定 quorum 到達時に bounded reinforcement を実行する。
+consuming AI が、検索結果をどこまで判断材料として利用したかを記録する。`used` への新規遷移だけを NTL core の独立 evidence に接続し、credited edge の設定 quorum 到達時に bounded reinforcement を実行する。
 
 ### 6.2 Normative model-facing description
 
 次を exact `description` とする。
 
 ```text
-Record ordered source-use transitions for candidates from one Neuron Graph RAG search trace. Use selected only when a source is chosen for inspection, validated only after its exact source is checked and accepted as usable, and used only after it becomes an actual basis of a downstream answer, implementation decision, or review. Transitions must occur in order. A newly recorded used source can add one independent evidence item per credited edge; graph reinforcement occurs only when that edge's configured evidence quorum has been reached. The default quorum is one. Retrieved, selected, validated, retries, duplicate traces, and duplicate stages add no evidence and do not reinforce. If the trace handle has expired or does not exist, this tool returns unknown_trace.
+Record ordered source-use transitions for candidates from one Neuron Tickets Library search trace. Use selected only when a source is chosen for inspection, validated only after its exact source is checked and accepted as usable, and used only after it becomes an actual basis of a downstream answer, implementation decision, or review. Transitions must occur in order. A newly recorded used source can add one independent evidence item per credited edge; graph reinforcement occurs only when that edge's configured evidence quorum has been reached. The default quorum is one. Retrieved, selected, validated, retries, duplicate traces, and duplicate stages add no evidence and do not reinforce. If the trace handle has expired or does not exist, this tool returns unknown_trace.
 ```
 
 ### 6.3 Input
 
 ```json
 {
-  "contract_version": "ngr.mcp.feedback/v1",
+  "contract_version": "ntl.mcp.feedback/v1",
   "idempotency_key": "answer-7-source-use-1",
   "trace_id": "0123456789abcdef0123456789abcdef",
   "events": [
@@ -333,7 +333,7 @@ Record ordered source-use transitions for candidates from one Neuron Graph RAG s
 
 | field | required | validation |
 | --- | --- | --- |
-| `contract_version` | yes | literal `ngr.mcp.feedback/v1` |
+| `contract_version` | yes | literal `ntl.mcp.feedback/v1` |
 | `idempotency_key` | yes | shared identifier rule |
 | `trace_id` | yes | shared identifier rule、trace が存在する |
 | `events` | yes | 1 件以上 100 件以下 |
@@ -346,7 +346,7 @@ event は array 順に評価する。同一 call の途中で一件でも不正�
 
 ```json
 {
-  "contract_version": "ngr.mcp.feedback/v1",
+  "contract_version": "ntl.mcp.feedback/v1",
   "receipt_id": "fedcba9876543210fedcba9876543210",
   "trace_id": "0123456789abcdef0123456789abcdef",
   "events": [
@@ -402,7 +402,7 @@ event は array 順に評価する。同一 call の途中で一件でも不正�
 ### 6.5 Core mapping
 
 - adapter は transport-neutral な `FeedbackLedger.record_source_use` を呼び、stage ledger へ直接 SQL を発行しない。
-- 一つの call で新しく `used` へ到達した node 群だけを `NeuronGraphRAG.record_success(trace_id, newly_used_node_ids)` へ一度渡す。`record_success` は credited-path 選択、contribution clamp、edge increment、channel、sibling normalization の唯一の計画元とする。
+- 一つの call で新しく `used` へ到達した node 群だけを `NeuronTicketsLibrary.record_success(trace_id, newly_used_node_ids)` へ一度渡す。`record_success` は credited-path 選択、contribution clamp、edge increment、channel、sibling normalization の唯一の計画元とする。
 - source-use の outer transaction は `record_success` の inner commit を遅延させ、stage 遷移、idempotency receipt、reinforcement をまとめて commit または rollback する。
 - `FeedbackReceipt` の `feedback_id`、`used_node_ids`、`reinforced_edges`、edge ごとの `evidence` を `feedback` に写す。quorum 前は `evidence` を返し、`reinforced_edges` は空とする。activation が maximum weight で cap された場合は、既存挙動どおり `old_weight == new_weight` の reinforced edge を返せるが、actual delta が `0` なので sibling は変更しない。
 - 再送、同一 stage、すでに `used` の node は reinforcement 処理を再度適用しない。
@@ -444,7 +444,7 @@ Record a delayed outcome for sources already marked used. This server uses the o
 
 ```json
 {
-  "contract_version": "ngr.mcp.feedback/v1",
+  "contract_version": "ntl.mcp.feedback/v1",
   "idempotency_key": "pr-42-rollback-1",
   "trace_id": "0123456789abcdef0123456789abcdef",
   "node_ids": [
@@ -458,7 +458,7 @@ Record a delayed outcome for sources already marked used. This server uses the o
 
 | field | required | validation |
 | --- | --- | --- |
-| `contract_version` | yes | literal `ngr.mcp.feedback/v1` |
+| `contract_version` | yes | literal `ntl.mcp.feedback/v1` |
 | `idempotency_key` | yes | shared identifier rule |
 | `trace_id` | yes | shared identifier rule、trace が存在する |
 | `node_ids` | yes | 1 件以上 100 件以下、重複不可 |
@@ -471,7 +471,7 @@ Record a delayed outcome for sources already marked used. This server uses the o
 
 ```json
 {
-  "contract_version": "ngr.mcp.feedback/v1",
+  "contract_version": "ntl.mcp.feedback/v1",
   "outcome_id": "ffeeddccbbaa99887766554433221100",
   "trace_id": "0123456789abcdef0123456789abcdef",
   "node_ids": [
@@ -528,15 +528,15 @@ MCP host/client
       |
 optional MCP adapter
       |
-public neuron_graph_rag API
+public neuron_tickets_library API
       |
 SQLite core + retrieval engine
 ```
 
-- `src/neuron_graph_rag/` は MCP SDK、transport、host 固有型を import しない
+- `src/neuron_tickets_library/` は MCP SDK、transport、host 固有型を import しない
 - adapter だけが MCP SDK に依存し、optional extra または別 install target とする
 - core test、demo、eval は adapter を install せず実行できる
-- adapter は `NeuronGraphRAG` の public API を呼び、storage 内部へ直接 SQL を発行しない
+- adapter は `NeuronTicketsLibrary` の public API を呼び、storage 内部へ直接 SQL を発行しない
 - stage ledger と outcome ledger に必要な core 拡張は、MCP 型ではなく transport-neutral な domain API として追加する
 - stdio、HTTP、認証、認可、tenant isolation、remote deployment はこの契約の外側で決める
 
@@ -547,7 +547,7 @@ MCP であることだけを理由に別 repository へ分離しない。次の�
 - core と独立した release cadence または互換性保証が必要になる
 - MCP SDK や transport dependency が core の install、test、security update を拘束する
 - 独立 deployment、scaling、credential boundary、incident response が必要になる
-- NGR repository 外の複数 consumer が adapter 単体を versioned product として必要とする
+- NTL repository 外の複数 consumer が adapter 単体を versioned product として必要とする
 - ownership または contribution policy が core と分かれる
 
 分離する場合も、この文書の tool semantics と version literal を compatibility surface とし、core への依存方向を逆転させない。
@@ -580,6 +580,6 @@ MCP であることだけを理由に別 repository へ分離しない。次の�
 ### ノードの出典metadata
 
 通常の `search` と `search_cuda_shortlist` は、Pythonの `add_document` で保存した任意の `metadata.node_provenance` を、そのままhitのmetadataに返す。
-例: `{"node_provenance": {"writer": "Luna", "source_refs": ["https://github.com/Liplus-Project/neuron-graph-rag/issues/311"]}}`。
-writerは自己申告で認証済み身元ではなく、URLの存在確認も行わない。入力形式は [README](https://github.com/Liplus-Project/neuron-graph-rag/blob/main/README.md#ノードの書き手と出典) と [requirements](requirements.md) を参照する。
+例: `{"node_provenance": {"writer": "Luna", "source_refs": ["https://github.com/Liplus-Project/neuron-tickets-library/issues/311"]}}`。
+writerは自己申告で認証済み身元ではなく、URLの存在確認も行わない。入力形式は [README](https://github.com/Liplus-Project/neuron-tickets-library/blob/main/README.md#ノードの書き手と出典) と [requirements](requirements.md) を参照する。
 再取り込み時のキー省略は既存出典のみ保持し、有効objectの明示で全体置換する。null/空objectによる削除は拒否する。新しい取り込みtool、検索フィルター、全編集履歴は提供しない。

@@ -100,7 +100,7 @@ def _copy_document(source: Path, target: Path, manifest_path: str, documents: li
 
 def audit_vc_runtime(bundle: Path, provenance_file: Path) -> dict:
     provenance = json.loads(provenance_file.read_text(encoding="utf-8-sig"))
-    if provenance.get("schema") != "ngr.vc-redist-source/v1":
+    if provenance.get("schema") != "ntl.vc-redist-source/v1":
         raise RuntimeError("VC runtime provenance schema mismatch")
     installation = Path(provenance["installation"]).resolve(strict=True)
     redist = Path(provenance["redist_directory"]).resolve(strict=True)
@@ -205,8 +205,8 @@ def collect(toc: Path, bundle: Path, repository: Path, flavor: str, vc_source_ma
         raise RuntimeError(f"License output is not clean: {licenses}")
     licenses.mkdir(parents=True)
     documents: list[dict] = []
-    for source_name, target_name in (("LICENSE", "NGR-LICENSE.txt"), ("NOTICE", "NGR-NOTICE.txt")):
-        _copy_document(repository / source_name, licenses / target_name, target_name, documents, "NGR repository")
+    for source_name, target_name in (("LICENSE", "NTL-LICENSE.txt"), ("NOTICE", "NTL-NOTICE.txt")):
+        _copy_document(repository / source_name, licenses / target_name, target_name, documents, "NTL repository")
 
     python_root = Path(sys.base_prefix)
     python_license = python_root / "LICENSE.txt"
@@ -219,20 +219,20 @@ def collect(toc: Path, bundle: Path, repository: Path, flavor: str, vc_source_ma
                    "Microsoft-VC-Runtime-LICENSE.txt", documents,
                    "https://visualstudio.microsoft.com/license-terms/vs2022-cruntime/")
     setup_terms = (
-        "Neuron Graph RAG installer terms\n\n"
+        "Neuron Tickets Library installer terms\n\n"
         "This installer includes four Microsoft Visual C++ runtime DLLs.\n"
-        "As an end user, you must accept the NGR license and the Microsoft Visual\n"
+        "As an end user, you must accept the NTL license and the Microsoft Visual\n"
         "C++ runtime terms reproduced below to install this package.\n"
         "A silent install requires /ACCEPTVCRUNTIME=yes to record this acceptance.\n\n"
-        "===== NGR LICENSE =====\n"
-        + (licenses / "NGR-LICENSE.txt").read_text(encoding="utf-8")
+        "===== NTL LICENSE =====\n"
+        + (licenses / "NTL-LICENSE.txt").read_text(encoding="utf-8")
         + "\n===== MICROSOFT VISUAL C++ RUNTIME TERMS =====\n"
         + (licenses / "Microsoft-VC-Runtime-LICENSE.txt").read_text(encoding="utf-8")
     )
     setup_path = licenses / "Setup-LICENSE.txt"
     setup_path.write_text(setup_terms, encoding="utf-8")
     documents.append({"path": setup_path.name, "sha256": hashlib.sha256(setup_path.read_bytes()).hexdigest(),
-                      "origin": "NGR and Microsoft runtime license terms for installer acceptance"})
+                      "origin": "NTL and Microsoft runtime license terms for installer acceptance"})
 
     installed = list(metadata.distributions())
     owners: dict[str, set[str]] = {}
@@ -257,13 +257,13 @@ def collect(toc: Path, bundle: Path, repository: Path, flavor: str, vc_source_ma
     foreign = sorted(path for path in sources if path not in owners and path not in replaced
                      and not any(path.startswith(root) for root in allowed_roots))
     if foreign:
-        raise RuntimeError("Bundled source files have no NGR, CPython or wheel ownership: "
+        raise RuntimeError("Bundled source files have no NTL, CPython or wheel ownership: "
                            + repr(foreign[:20]))
 
     included = sorted({name for names in owners.values() for name in names} | {"pyinstaller"})
     distributions = []
     for name in included:
-        if name == "neuron-graph-rag":
+        if name == "neuron-tickets-library":
             continue
         dist = by_name[name]
         dist_documents = []
@@ -306,7 +306,7 @@ def collect(toc: Path, bundle: Path, repository: Path, flavor: str, vc_source_ma
 
     runtime_sources = [Path(path).name for path in sources if path.startswith(path_key(python_root) + os.sep)]
     native_binaries = audit_native_binaries(bundle, sources, by_name["numpy"], documents)
-    manifest = {"schema": "ngr.windows-licenses/v1", "flavor": flavor,
+    manifest = {"schema": "ntl.windows-licenses/v1", "flavor": flavor,
                 "python_version": sys.version.split()[0],
                 "python_runtime_files": sorted(name for name in runtime_sources
                                                if name.lower().startswith("python3")),
@@ -316,8 +316,8 @@ def collect(toc: Path, bundle: Path, repository: Path, flavor: str, vc_source_ma
                 "models_bundled": False}
     (licenses / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     readme = (
-        "Neuron Graph RAG - licenses and notices\n\n"
-        "NGR-LICENSE.txt and NGR-NOTICE.txt cover the application. Python-LICENSE.txt\n"
+        "Neuron Tickets Library - licenses and notices\n\n"
+        "NTL-LICENSE.txt and NTL-NOTICE.txt cover the application. Python-LICENSE.txt\n"
         "includes the terms for the bundled Windows Python distribution and its Microsoft\n"
         "Distributable Code. InnoSetup-LICENSE.txt covers the setup program.\n"
         "Four unmodified x64 Microsoft C++ runtime DLLs are bundled from a\n"

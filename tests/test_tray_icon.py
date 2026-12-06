@@ -11,7 +11,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 try:
-    from neuron_graph_rag_mcp.tray_controller import _tray_icon
+    from neuron_tickets_library_mcp.tray_controller import _tray_icon
 except ModuleNotFoundError:
     _tray_icon = None
 
@@ -20,7 +20,7 @@ except ModuleNotFoundError:
 class TrayIconTest(unittest.TestCase):
     def test_ico_sizes_and_alpha_payloads(self) -> None:
         data = (Path(__file__).resolve().parents[1] / "src" /
-                "neuron_graph_rag_mcp/assets/ngr.ico").read_bytes()
+                "neuron_tickets_library_mcp/assets/ntl.ico").read_bytes()
         reserved, kind, count = struct.unpack_from("<HHH", data)
         self.assertEqual((reserved, kind, count), (0, 1, 9))
         sizes = []

@@ -41,7 +41,7 @@ RUNTIME_MODULES = frozenset(
 class RuntimeBuildPy(build_py):
     def find_package_modules(self, package, package_dir):
         modules = super().find_package_modules(package, package_dir)
-        if package == "neuron_graph_rag":
+        if package == "neuron_tickets_library":
             return [item for item in modules if item[1] in RUNTIME_MODULES]
         return modules
 

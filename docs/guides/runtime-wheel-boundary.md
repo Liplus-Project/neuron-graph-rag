@@ -1,10 +1,10 @@
 # 通常 wheel と checkout 実験コードの境界
 
-通常の `neuron-graph-rag` wheel には、公開ライブラリ、既存 CLI、optional MCP adapter、および利用ガイドから直接呼ぶ opt-in 検索 API を含める。checkout の tool だけが使う Python module は checkout に残し、wheel からは除外する。検索と feedback の既定設定は変わらない。
+通常の `neuron-tickets-library` wheel には、公開ライブラリ、既存 CLI、optional MCP adapter、および利用ガイドから直接呼ぶ opt-in 検索 API を含める。checkout の tool だけが使う Python module は checkout に残し、wheel からは除外する。検索と feedback の既定設定は変わらない。
 
 ## 配布対象
 
-`neuron_graph_rag` package では次の22 moduleを明示的に配布する。
+`neuron_tickets_library` package では次の22 moduleを明示的に配布する。
 
 | 用途 | module |
 | --- | --- |
@@ -13,13 +13,13 @@
 | optional MCP adapter の依存 | `config_provenance`, `database_home`, `evidence_feedback` |
 | 利用ガイドで直接案内する opt-in API | `semantic_retrieval`, `cpu_shortlist_retrieval` |
 
-`neuron_graph_rag_mcp` の `__init__`, `__main__`, `server` も配布する。MCP SDK は従来どおり `.[mcp]` の任意依存であり、core の必須依存にはならない。CPU shortlist と semantic retrieval のモデル依存も、各 API を明示的に使うときだけ別途導入する。
+`neuron_tickets_library_mcp` の `__init__`, `__main__`, `server` も配布する。MCP SDK は従来どおり `.[mcp]` の任意依存であり、core の必須依存にはならない。CPU shortlist と semantic retrieval のモデル依存も、各 API を明示的に使うときだけ別途導入する。
 
 `benchmark`, `d1_fixture`, `evaluation` は実験に見える名前だが、通常 CLI の `benchmark` / `eval` が直接 import するため保持する。`semantic_retrieval` と `cpu_shortlist_retrieval` は静的な runtime import root からは到達しないが、[意味検索](semantic-retrieval.md)と[CPU shortlist](cpu-shortlist-retrieval.md)の利用ガイドが直接 import する API なので保持する。package root、CLI、MCP からの静的 import と、それらの動的 import を監査した。残す module から checkout 専用 module への動的 import はない。Python の任意の外部利用コードによる import までは静的監査で証明できない。
 
 ## checkout 専用コード
 
-上表以外の `src/neuron_graph_rag/*.py` は通常 wheel から除外する。対象は `decision_wiki_import`, `decision_wiki_incremental`, `github_source` の3 module で、`tools/import_decision_wikis*.py` と `tools/run_github_rag_compatibility.py` など checkout の tool から使う。除外判定は名前の接尾辞ではなく、上記 runtime import と利用導線から作った明示的な配布リストで行う。将来追加した module も、配布リストへ明示的に加えるまでは wheel に入らない。
+上表以外の `src/neuron_tickets_library/*.py` は通常 wheel から除外する。対象は `decision_wiki_import`, `decision_wiki_incremental`, `github_source` の3 module で、`tools/import_decision_wikis*.py` と `tools/run_github_rag_compatibility.py` など checkout の tool から使う。除外判定は名前の接尾辞ではなく、上記 runtime import と利用導線から作った明示的な配布リストで行う。将来追加した module も、配布リストへ明示的に加えるまでは wheel に入らない。
 
 凍結済みの実験・観測・再現 module と、それを動かす runner、テスト、証拠は #309 で checkout から削除した。過去の版は git 履歴に残る。新規実験専用コードは repository 直下の `experiments/` に置き、通常 wheel に必要な API への昇格は別途判断して配布リストと隔離 wheel テストを更新する。
 

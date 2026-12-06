@@ -18,7 +18,7 @@ python tools/run_tests.py all
 
 `-v` は各テスト名を表示する。`--list` は import/実行せず分類検証と選択モジュール一覧のみを表示する。実行時の最終 JSON は選択数、実行数、skip、失敗、エラーと import を含む経過秒数を示す。件数は AST のメソッド数ではなく unittest がロードした件数。
 
-`all` は従来の `python -m unittest discover -s tests -v` と同じfull discoverを使う。product / shared のテストはdiscover結果から除外しない。手動全件監査にはさらに CI と同じ `python -m neuron_graph_rag eval` を実行する。現行 CI が PR ごとにこの全件経路を実行し続ける。
+`all` は従来の `python -m unittest discover -s tests -v` と同じfull discoverを使う。product / shared のテストはdiscover結果から除外しない。手動全件監査にはさらに CI と同じ `python -m neuron_tickets_library eval` を実行する。現行 CI が PR ごとにこの全件経路を実行し続ける。
 
 ## 分類と変更時の選択
 
@@ -50,3 +50,5 @@ python tools/run_tests.py all
 先行する Python 3.14.5 (MCP extra なし) の normal 実行は 371 件、skip 21、86.495 秒、`test_real_corpus_benchmark.test_checked_result_matches_frozen_inputs` が 1 件失敗した。これは成功値から除外し、再現条件の証拠として残す。同テストを Python 3.11 で単独実行すると成功し、上記 normal 全体も成功した。凍結期待値を変更して解消していない。
 
 Issue #290 の `test_shared_home`、`test_native_registration`、`test_shared_home_mcp` は product に分類する。任意 cwd の解決、移行の再開と非上書き、native 設定の保持、二クライアント共有と中央設定からの停止を検証する。Windows package smoke は引数なしの共通設定起動・トレイ停止・再開と新既定 DB を確認する。
+
+Issue #361 の `test_rename_transition` は product に分類する。旧名 NGR からの移行（`~/.ngr` の移動、`NGR_*` の読み替え、`NGR-<n>` の受け付けと書き換え、旧契約文字列、旧 `ngr-shared` 登録の置き換え）を検証する。

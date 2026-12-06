@@ -6,7 +6,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from neuron_graph_rag import NeuronGraphRAG
+from neuron_tickets_library import NeuronTicketsLibrary
 
 
 def _write_json(path: Path, payload: object) -> None:
@@ -18,13 +18,13 @@ def _write_json(path: Path, payload: object) -> None:
 
 
 def export_graph(database: Path, output: Path) -> None:
-    with NeuronGraphRAG(database) as engine:
+    with NeuronTicketsLibrary(database) as engine:
         _write_json(output, engine.judgments.export())
 
 
 def import_graph(database: Path, source: Path) -> None:
     payload = json.loads(source.read_text(encoding="utf-8"))
-    with NeuronGraphRAG(database) as engine:
+    with NeuronTicketsLibrary(database) as engine:
         engine.judgments.import_graph(payload)
 
 

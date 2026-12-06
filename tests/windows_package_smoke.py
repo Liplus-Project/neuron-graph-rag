@@ -23,7 +23,7 @@ def _assert_licenses(install: Path, flavor: str) -> None:
     readme = (licenses / "README.txt").read_text(encoding="utf-8")
     assert "model weights are not included" in readme, readme
     manifest = json.loads((licenses / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["schema"] == "ngr.windows-licenses/v1"
+    assert manifest["schema"] == "ntl.windows-licenses/v1"
     assert manifest["flavor"] == flavor and manifest["models_bundled"] is False
     assert any(name.lower().startswith("python3") for name in manifest["python_runtime_files"])
     runtime_prefixes = ("msvcp", "vcruntime", "concrt", "vcomp", "ucrtbase", "api-ms-win-crt-")
@@ -54,10 +54,10 @@ def _assert_licenses(install: Path, flavor: str) -> None:
     assert distributions["numpy"]["version"] == "1.26.4"
     assert all(item["version"] and item["documents"] for item in distributions.values())
     documents = {item["path"]: item for item in manifest["documents"]}
-    assert {"NGR-LICENSE.txt", "NGR-NOTICE.txt", "Python-LICENSE.txt",
+    assert {"NTL-LICENSE.txt", "NTL-NOTICE.txt", "Python-LICENSE.txt",
             "InnoSetup-LICENSE.txt", "Microsoft-VC-Runtime-LICENSE.txt", "Setup-LICENSE.txt"} <= documents.keys()
     setup_terms = (licenses / "Setup-LICENSE.txt").read_text(encoding="utf-8")
-    assert "MICROSOFT VISUAL C++ RUNTIME TERMS" in setup_terms and "NGR LICENSE" in setup_terms
+    assert "MICROSOFT VISUAL C++ RUNTIME TERMS" in setup_terms and "NTL LICENSE" in setup_terms
     assert "This installer includes four Microsoft Visual C++ runtime DLLs" in setup_terms
     assert vc["edition_terms"] in readme and vc["redist_list"] in readme
     assert any("ONNXRuntime-ThirdPartyNotices.txt" in path for path in documents)
@@ -117,11 +117,11 @@ def _assert_icons(exe: Path) -> None:
 
     import pefile
 
-    source = Path(__file__).resolve().parents[1] / "src/neuron_graph_rag_mcp/assets"
-    bundled = exe.parent / "_internal/neuron_graph_rag_mcp/assets"
-    for name in ("ngr.png", "ngr.ico"):
+    source = Path(__file__).resolve().parents[1] / "src/neuron_tickets_library_mcp/assets"
+    bundled = exe.parent / "_internal/neuron_tickets_library_mcp/assets"
+    for name in ("ntl.png", "ntl.ico"):
         assert (bundled / name).read_bytes() == (source / name).read_bytes(), name
-    ico = (source / "ngr.ico").read_bytes()
+    ico = (source / "ntl.ico").read_bytes()
     count = struct.unpack_from("<H", ico, 4)[0]
     expected = set()
     for index in range(count):
@@ -142,7 +142,7 @@ def _assert_icons(exe: Path) -> None:
 def _request(port: int, token: str) -> dict:
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
     try:
-        connection.request("GET", "/_ngr/identity", headers={"Authorization": f"Bearer {token}"})
+        connection.request("GET", "/_ntl/identity", headers={"Authorization": f"Bearer {token}"})
         response = connection.getresponse()
         if response.status != 200:
             raise AssertionError(f"identity HTTP {response.status}")
@@ -161,16 +161,16 @@ def _run(exe: Path, env: dict[str, str], *args: str) -> None:
 def _assert_installed_version(exe: Path, env: dict[str, str], version: str) -> dict:
     install = exe.parent
     manifest = json.loads((install / "package-manifest.json").read_text(encoding="utf-8-sig"))
-    assert manifest["schema"] == "ngr.windows-package/v1", manifest
+    assert manifest["schema"] == "ntl.windows-package/v1", manifest
     assert manifest["version"] == version and manifest["flavor"] in {"cpu", "cuda"}, manifest
     result = subprocess.run([str(exe), "--version"], env=env,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 0 and result.stdout.strip() == manifest["version"], result
-    metadata_paths = sorted((install / "_internal").glob("neuron_graph_rag-*.dist-info"))
-    expected = install / "_internal" / f"neuron_graph_rag-{version}.dist-info"
+    metadata_paths = sorted((install / "_internal").glob("neuron_tickets_library-*.dist-info"))
+    expected = install / "_internal" / f"neuron_tickets_library-{version}.dist-info"
     assert metadata_paths == [expected] and expected.is_dir(), metadata_paths
     metadata = Parser().parsestr((expected / "METADATA").read_text(encoding="utf-8"))
-    assert metadata["Name"] == "neuron-graph-rag" and metadata["Version"] == version, metadata
+    assert metadata["Name"] == "neuron-tickets-library" and metadata["Version"] == version, metadata
     return manifest
 
 
@@ -180,12 +180,12 @@ def main() -> None:
     setup, version = Path(sys.argv[1]).resolve(), sys.argv[2]
     release_version = (Path(__file__).resolve().parents[1] / "packaging" / "windows" / "release-version.txt").read_text(encoding="utf-8").strip()
     assert version == release_version, (version, release_version)
-    with tempfile.TemporaryDirectory(prefix="ngr-package-") as directory:
+    with tempfile.TemporaryDirectory(prefix="ntl-package-") as directory:
         root = Path(directory)
         install = root / "Installed"
         data = root / "user-data"
         data.mkdir()
-        database = data / ".ngr" / "db" / "knowledge.db"
+        database = data / ".ntl" / "db" / "knowledge.db"
         port = 28800 + secrets.randbelow(1000)
         token = secrets.token_urlsafe(32)
         package_env = dict(os.environ)
@@ -195,11 +195,11 @@ def main() -> None:
                                          os.environ["SystemRoot"] + "\\System32\\WindowsPowerShell\\v1.0",
                                          os.environ["SystemRoot"]))
         package_env["USERPROFILE"] = str(data)
-        package_env["NGR_MCP_HTTP_BEARER_TOKEN"] = token
+        package_env["NTL_MCP_HTTP_BEARER_TOKEN"] = token
         for key in tuple(package_env):
-            if key.startswith("NGR_") and key != "NGR_MCP_HTTP_BEARER_TOKEN":
+            if key.startswith("NGR_") or key.startswith("NTL_") and key != "NTL_MCP_HTTP_BEARER_TOKEN":
                 package_env.pop(key)
-        config_dir = data / ".ngr"
+        config_dir = data / ".ntl"
         config_dir.mkdir()
         (config_dir / "config.json").write_text(json.dumps({"port": port}), encoding="utf-8")
         rejected = subprocess.run([str(setup), "/VERYSILENT", "/SUPPRESSMSGBOXES",
@@ -215,7 +215,7 @@ def main() -> None:
         print(f"INSTALL_SECONDS={time.monotonic() - install_started:.2f}", flush=True)
         installed_bytes = sum(path.stat().st_size for path in install.rglob("*") if path.is_file())
         print(f"INSTALLED_SIZE_BYTES={installed_bytes}", flush=True)
-        exe = install / "NGR.exe"
+        exe = install / "NTL.exe"
         try:
             _assert_icons(exe)
             manifest = _assert_installed_version(exe, package_env, version)
@@ -229,13 +229,20 @@ def main() -> None:
             finally:
                 connection.close()
             _run(exe, package_env, "--migrate-home", "--confirm-stopped")
-            assert legacy.is_file() and (data / ".ngr/backups/legacy-knowledge.db").is_file()
+            assert legacy.is_file() and (data / ".ntl/backups/legacy-knowledge.db").is_file()
             connection = sqlite3.connect(database)
             try:
                 assert connection.execute("SELECT value FROM migration_smoke").fetchone()[0] == "retained legacy data"
             finally:
                 connection.close()
             _run(exe, package_env, "--migrate-home", "--confirm-stopped")
+            # A pre-rename ~/.ngr home (#361) moves into ~/.ntl once.
+            legacy_home = data / ".ngr"
+            legacy_home.mkdir()
+            (legacy_home / "legacy-smoke.txt").write_text("moved", encoding="utf-8")
+            _run(exe, package_env, "--migrate-home", "--confirm-stopped")
+            assert not legacy_home.exists()
+            assert (data / ".ntl/legacy-smoke.txt").read_text(encoding="utf-8") == "moved"
             _assert_licenses(install, manifest["flavor"])
             if manifest["flavor"] == "cuda":
                 _assert_cuda_model_modules(exe)
@@ -265,7 +272,7 @@ def main() -> None:
                 assert response["id"] == 2 and response["result"]["tools"], response
                 identity = _request(port, token)
                 assert identity["database"] == str(database.resolve())
-                tray = data / ".ngr" / f"shared-local-mcp-{port}.tray.json"
+                tray = data / ".ntl" / f"shared-local-mcp-{port}.tray.json"
                 assert tray.is_file(), "tray process did not register"
                 stop_started = time.monotonic()
                 _run(exe, package_env, "--tray-action", "stop")
@@ -279,7 +286,7 @@ def main() -> None:
                 resume_started = time.monotonic()
                 _run(exe, package_env, "--tray-action", "resume")
                 print(f"TRAY_RESUME_SECONDS={time.monotonic() - resume_started:.2f}", flush=True)
-                assert _request(port, token)["service"] == "neuron-graph-rag-shared-local-mcp/v1"
+                assert _request(port, token)["service"] == "neuron-tickets-library-shared-local-mcp/v1"
                 _run(exe, package_env, "--tray-action", "exit")
             finally:
                 proxy.kill()
@@ -287,13 +294,13 @@ def main() -> None:
             assert database.is_file(), "database not created"
             (data / "model-sentinel").write_text("keep", encoding="utf-8")
             for old_version in ("0.1.0", "0.2.1"):
-                old_metadata = install / "_internal" / f"neuron_graph_rag-{old_version}.dist-info"
+                old_metadata = install / "_internal" / f"neuron_tickets_library-{old_version}.dist-info"
                 old_metadata.mkdir()
                 (old_metadata / "METADATA").write_text(
-                    f"Metadata-Version: 2.1\nName: neuron-graph-rag\nVersion: {old_version}\n\n",
+                    f"Metadata-Version: 2.1\nName: neuron-tickets-library\nVersion: {old_version}\n\n",
                     encoding="utf-8")
             unrelated_files = []
-            for name in ("unrelated_smoke", "neuron_graph_rag_extra"):
+            for name in ("unrelated_smoke", "neuron_tickets_library_extra"):
                 metadata_dir = install / "_internal" / f"{name}-1.0.dist-info"
                 metadata_dir.mkdir()
                 metadata_file = metadata_dir / "METADATA"
@@ -302,7 +309,7 @@ def main() -> None:
                     encoding="utf-8")
                 unrelated_files.append(metadata_file)
             sentinels = {
-                data / ".ngr/user-sentinel": b"keep central home data\n",
+                data / ".ntl/user-sentinel": b"keep central home data\n",
                 data / "models/model-sentinel": b"keep model bytes\x00\xff",
                 data / ".codex/config.toml": b'[mcp_servers.other]\ncommand = "keep"\n',
                 data / ".claude.json": b'{"mcpServers":{"other":{"command":"keep"}}}\n',

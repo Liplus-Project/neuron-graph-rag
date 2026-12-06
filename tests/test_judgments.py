@@ -7,7 +7,7 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from neuron_graph_rag import JudgmentContractError, NeuronGraphRAG
+from neuron_tickets_library import JudgmentContractError, NeuronTicketsLibrary
 from tools.judgment_graph import backup, integrity, restore
 
 
@@ -16,7 +16,7 @@ PROVENANCE = {"source": "issue:116", "actor": "test"}
 
 class JudgmentGraphTests(unittest.TestCase):
     @staticmethod
-    def _persistent_state(engine: NeuronGraphRAG) -> dict[str, list[tuple[object, ...]]]:
+    def _persistent_state(engine: NeuronTicketsLibrary) -> dict[str, list[tuple[object, ...]]]:
         tables = [
             row[0]
             for row in engine.store.connection.execute(
@@ -32,7 +32,7 @@ class JudgmentGraphTests(unittest.TestCase):
         }
 
     def test_lifecycle_supersede_and_audit_history(self) -> None:
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             engine.judgments.add("base", "Use the old path", "Initial decision", PROVENANCE)
             updated = engine.judgments.update(
                 "base", "Use the old path", "Clarified decision", PROVENANCE,
@@ -67,7 +67,7 @@ class JudgmentGraphTests(unittest.TestCase):
     def test_one_successor_supersedes_several_predecessors(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "merge.sqlite"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 engine.judgments.add("left", "Left", "Reason", PROVENANCE)
                 engine.judgments.add("right", "Right", "Reason", PROVENANCE)
                 merged = engine.judgments.supersede(
@@ -89,7 +89,7 @@ class JudgmentGraphTests(unittest.TestCase):
     def test_shared_successor_contract_and_second_successor_stay_fail_closed(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "contract.sqlite"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 engine.judgments.add("left", "Left", "Reason", PROVENANCE)
                 engine.judgments.add("right", "Right", "Reason", PROVENANCE)
                 before = engine.judgments.export()
@@ -132,7 +132,7 @@ class JudgmentGraphTests(unittest.TestCase):
             )
 
     def test_supersede_of_archived_predecessor_fails_atomically(self) -> None:
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             engine.judgments.add("live", "Live", "Reason", PROVENANCE)
             engine.judgments.add("shelved", "Shelved", "Reason", PROVENANCE)
             engine.judgments.archive("shelved", expected_revision=1)
@@ -153,7 +153,7 @@ class JudgmentGraphTests(unittest.TestCase):
     def test_legacy_unique_successor_schema_is_relaxed_in_place(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "legacy-unique.sqlite"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 engine.judgments.add("old", "Old", "Reason", PROVENANCE)
                 engine.judgments.supersede(
                     "old", "new", "New", "Reason", PROVENANCE, expected_revision=1
@@ -182,7 +182,7 @@ class JudgmentGraphTests(unittest.TestCase):
                     table: sorted(connection.execute(f"SELECT * FROM {table}").fetchall())
                     for table in ("judgments", "judgment_revisions", "judgment_relations")
                 }
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 after = {
                     table: sorted(
                         tuple(row)
@@ -205,7 +205,7 @@ class JudgmentGraphTests(unittest.TestCase):
             integrity(database)
 
     def test_dangling_relation_and_stale_update_roll_back_atomically(self) -> None:
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             engine.judgments.add("one", "One", "Reason", PROVENANCE)
             with self.assertRaises(JudgmentContractError):
                 engine.judgments.update(
@@ -220,7 +220,7 @@ class JudgmentGraphTests(unittest.TestCase):
                 )
 
     def test_archive_is_logical_and_hard_delete_is_explicitly_restricted(self) -> None:
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             engine.judgments.add("candidate", "Candidate", "Reason", PROVENANCE)
             engine.judgments.archive("candidate", expected_revision=1)
             self.assertEqual(engine.store.list_nodes(), [])
@@ -233,7 +233,7 @@ class JudgmentGraphTests(unittest.TestCase):
                 engine.judgments.get("candidate")
 
     def test_hard_delete_failure_boundaries_preserve_graph_atomically(self) -> None:
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             engine.judgments.add("active", "Active", "Reason", PROVENANCE)
             before = engine.judgments.export()
             with self.assertRaises(JudgmentContractError):
@@ -262,7 +262,7 @@ class JudgmentGraphTests(unittest.TestCase):
             self.assertEqual(engine.judgments.export(), before)
 
     def test_lifecycle_no_op_fails_without_touching_timestamp(self) -> None:
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             engine.judgments.add("state", "State", "Reason", PROVENANCE)
             active_timestamp = engine.store.connection.execute(
                 "SELECT updated_at FROM judgments WHERE judgment_id = 'state'"
@@ -294,7 +294,7 @@ class JudgmentGraphTests(unittest.TestCase):
             for mutation in ("active_predecessor", "missing_relation", "wrong_successor"):
                 with self.subTest(mutation=mutation):
                     database = root / f"{mutation}.sqlite"
-                    with NeuronGraphRAG(database) as engine:
+                    with NeuronTicketsLibrary(database) as engine:
                         engine.judgments.add("old", "Old", "Reason", PROVENANCE)
                         engine.judgments.supersede(
                             "old", "new", "New", "Reason", PROVENANCE,
@@ -320,7 +320,7 @@ class JudgmentGraphTests(unittest.TestCase):
     def test_integrity_rejects_invalid_relation_revision_binding(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "invalid-binding.sqlite"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 engine.judgments.add("target", "Target", "Reason", PROVENANCE)
                 engine.judgments.add(
                     "source",
@@ -343,7 +343,7 @@ class JudgmentGraphTests(unittest.TestCase):
 
     def test_v1_import_binds_known_relation_without_losing_compatibility(self) -> None:
         payload = {
-            "format": "ngr-judgment-graph/v1",
+            "format": "ntl-judgment-graph/v1",
             "judgments": [
                 {
                     "judgment_id": "source",
@@ -369,7 +369,7 @@ class JudgmentGraphTests(unittest.TestCase):
                 },
             ],
         }
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             engine.judgments.import_graph(payload)
             relation = engine.judgments.get("source")["relations"][0]
             self.assertEqual(relation["relation_type_revision"], 1)
@@ -383,7 +383,7 @@ class JudgmentGraphTests(unittest.TestCase):
             imported = root / "imported.sqlite"
             backup_path = root / "backup.sqlite"
             restored = root / "restored.sqlite"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 engine.judgments.register_relation_type(
                     "supports",
                     "Source supports target.",
@@ -409,17 +409,17 @@ class JudgmentGraphTests(unittest.TestCase):
                 json.dumps(expected, ensure_ascii=False, sort_keys=True, indent=2) + "\n",
                 encoding="utf-8", newline="\n",
             )
-            with NeuronGraphRAG(imported) as engine:
+            with NeuronTicketsLibrary(imported) as engine:
                 engine.judgments.import_graph(json.loads(exported.read_text(encoding="utf-8")))
                 self.assertEqual(engine.judgments.export(), expected)
             backup(database, backup_path)
             restore(backup_path, restored)
             self.assertEqual(integrity(restored)["sqlite_integrity"], "ok")
-            with NeuronGraphRAG(restored) as engine:
+            with NeuronTicketsLibrary(restored) as engine:
                 self.assertEqual(engine.judgments.export(), expected)
 
     def test_seeded_relation_types_and_advisory_unknown_and_deprecated_warnings(self) -> None:
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             seeded = engine.judgments.list_relation_types()
             self.assertEqual(
                 [item["relation_type"] for item in seeded],
@@ -464,7 +464,7 @@ class JudgmentGraphTests(unittest.TestCase):
             self.assertIsNone(warned["relations"][0]["relation_type_revision"])
 
     def test_relation_type_revision_check_and_validation_are_atomic_and_read_only(self) -> None:
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             created = engine.judgments.register_relation_type(
                 "supports",
                 "Source supports target.",
@@ -508,7 +508,7 @@ class JudgmentGraphTests(unittest.TestCase):
     def test_seeded_relation_type_can_be_revised_and_reopened(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "revised-seed.sqlite"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 revised = engine.judgments.register_relation_type(
                     "depends_on",
                     "The source depends on the target under a revised contract.",
@@ -518,7 +518,7 @@ class JudgmentGraphTests(unittest.TestCase):
                     lifecycle="deprecated",
                 )
                 self.assertEqual(revised["revision"], 2)
-            with NeuronGraphRAG(database) as reopened:
+            with NeuronTicketsLibrary(database) as reopened:
                 current = reopened.judgments.get_relation_type("depends_on")
                 self.assertEqual(current["revision"], 2)
                 self.assertEqual(current["lifecycle"], "deprecated")
@@ -567,18 +567,18 @@ class JudgmentGraphTests(unittest.TestCase):
                         ('source', 'target', 'depends_on', 't');
                     """
                 )
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 relation = engine.judgments.get("source")["relations"][0]
                 self.assertEqual(relation["relation_type_revision"], 1)
                 self.assertEqual(relation["assertion_kind"], "explicit")
                 self.assertEqual(engine.judgments.validate_relation_type("depends_on"), [])
-            with NeuronGraphRAG(database) as restarted:
+            with NeuronTicketsLibrary(database) as restarted:
                 self.assertEqual(
                     restarted.judgments.get("source")["relations"][0], relation
                 )
 
     def test_read_api_search_get_filters_and_never_mutates(self) -> None:
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             engine.judgments.add(
                 "one:cache-policy",
                 "Prefer bounded cache invalidation",
@@ -619,7 +619,7 @@ class JudgmentGraphTests(unittest.TestCase):
             self.assertEqual(self._persistent_state(engine), before)
 
     def test_read_api_traversal_is_filtered_cycle_safe_and_deterministic(self) -> None:
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             engine.judgments.add("a", "Alpha", "Reason", PROVENANCE)
             engine.judgments.add(
                 "b", "Beta", "Reason", PROVENANCE,

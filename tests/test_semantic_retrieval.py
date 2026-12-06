@@ -4,10 +4,10 @@ import subprocess
 import sys
 import unittest
 
-from neuron_graph_rag.engine import NeuronGraphRAG
-from neuron_graph_rag.models import DocumentNode
-from neuron_graph_rag.retrieval import DenseRetriever
-from neuron_graph_rag.semantic_retrieval import (
+from neuron_tickets_library.engine import NeuronTicketsLibrary
+from neuron_tickets_library.models import DocumentNode
+from neuron_tickets_library.retrieval import DenseRetriever
+from neuron_tickets_library.semantic_retrieval import (
     MultilingualE5, SemanticRetriever, attach_semantic_retriever,
 )
 
@@ -29,7 +29,7 @@ class Backend:
 
 class SemanticTests(unittest.TestCase):
     def test_lazy_import_and_construction(self):
-        subprocess.run([sys.executable, "-c", "from neuron_graph_rag.semantic_retrieval import MultilingualE5; "
+        subprocess.run([sys.executable, "-c", "from neuron_tickets_library.semantic_retrieval import MultilingualE5; "
                         "import sys; m=MultilingualE5('must-not-be-created'); "
                         "assert 'fastembed' not in sys.modules; assert m._model is None"], check=True)
 
@@ -48,7 +48,7 @@ class SemanticTests(unittest.TestCase):
         self.assertFalse(retrieval._cache)
 
     def test_attach_both_channels_and_default_unchanged(self):
-        with NeuronGraphRAG() as engine:
+        with NeuronTicketsLibrary() as engine:
             self.assertIsInstance(engine.dense_retriever, DenseRetriever)
             config = engine.config
             retriever = SemanticRetriever(Backend())

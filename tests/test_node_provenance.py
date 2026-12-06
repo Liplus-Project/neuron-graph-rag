@@ -5,20 +5,20 @@ import threading
 import unittest
 from pathlib import Path
 
-from neuron_graph_rag import NeuronGraphRAG
-from neuron_graph_rag.models import DocumentNode
-from neuron_graph_rag.storage import SQLiteStore
+from neuron_tickets_library import NeuronTicketsLibrary
+from neuron_tickets_library.models import DocumentNode
+from neuron_tickets_library.storage import SQLiteStore
 
 
 def provenance(writer="Luna"):
-    return {"writer": writer, "source_refs": ["https://github.com/Liplus-Project/neuron-graph-rag/issues/311"]}
+    return {"writer": writer, "source_refs": ["https://github.com/Liplus-Project/neuron-tickets-library/issues/311"]}
 
 
 class NodeProvenanceTest(unittest.TestCase):
     def test_persistence_replacement_and_legacy_metadata(self):
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "nodes.sqlite"
-            with NeuronGraphRAG(database) as rag:
+            with NeuronTicketsLibrary(database) as rag:
                 original = provenance()
                 rag.add_document("a", "first", metadata={"node_provenance": original, "old": 1}, now=10)
                 original["writer"] = "mutated"
@@ -33,7 +33,7 @@ class NodeProvenanceTest(unittest.TestCase):
                 legacy = rag.add_document("legacy", "old", metadata={"provenance": {"free": "judgment"}})
                 self.assertNotIn("node_provenance", legacy.metadata)
                 self.assertEqual(legacy.metadata["provenance"], {"free": "judgment"})
-            with NeuronGraphRAG(database) as reopened:
+            with NeuronTicketsLibrary(database) as reopened:
                 self.assertEqual(reopened.store.get_node("a"), replaced)
 
     def test_invalid_provenance_has_no_write(self):
@@ -47,7 +47,7 @@ class NodeProvenanceTest(unittest.TestCase):
                     "https://github.com/o/r/commit/1", "https://github.com/o/r/pull/0",
                     "https://github.com/o/r/issues/1?q=x", "https://github.com/o/r/pull/1#x"]:
             bad.append({"writer": "a", "source_refs": [url]})
-        with NeuronGraphRAG() as rag:
+        with NeuronTicketsLibrary() as rag:
             original = rag.add_document("a", "original", metadata={"node_provenance": provenance()})
             usage = rag.store.node_usage("a")
             for value in bad:

@@ -34,7 +34,7 @@ class RuntimeWheelTest(unittest.TestCase):
                 [sys.executable, "-m", "pip", "wheel", "--no-deps", "--wheel-dir", str(wheels), str(ROOT)],
                 check=True, capture_output=True, text=True,
             )
-            wheel, = wheels.glob("neuron_graph_rag-*.whl")
+            wheel, = wheels.glob("neuron_tickets_library-*.whl")
             with zipfile.ZipFile(wheel) as archive:
                 paths = set(archive.namelist())
                 metadata_path = next(path for path in paths if path.endswith(".dist-info/METADATA"))
@@ -45,21 +45,26 @@ class RuntimeWheelTest(unittest.TestCase):
             self.assertNotIn("Requires-Dist: transformers", metadata)
             modules = {
                 Path(path).stem for path in paths
-                if path.startswith("neuron_graph_rag/") and path.endswith(".py")
+                if path.startswith("neuron_tickets_library/") and path.endswith(".py")
             }
             self.assertEqual(modules, RUNTIME_MODULES)
-            self.assertTrue({"neuron_graph_rag_mcp/__init__.py", "neuron_graph_rag_mcp/server.py",
-                             "neuron_graph_rag_mcp/__main__.py", "neuron_graph_rag_mcp/http_server.py",
-                             "neuron_graph_rag_mcp/shared_proxy.py",
-                             "neuron_graph_rag_mcp/tray_controller.py"} <= paths)
-            self.assertIn("neuron-graph-rag-mcp = neuron_graph_rag_mcp.server:main", entry_points)
-            for asset in ("ngr.png", "ngr.ico"):
-                relative = f"neuron_graph_rag_mcp/assets/{asset}"
+            self.assertTrue({"neuron_tickets_library_mcp/__init__.py", "neuron_tickets_library_mcp/server.py",
+                             "neuron_tickets_library_mcp/__main__.py", "neuron_tickets_library_mcp/http_server.py",
+                             "neuron_tickets_library_mcp/shared_proxy.py",
+                             "neuron_tickets_library_mcp/tray_controller.py"} <= paths)
+            self.assertIn("neuron-tickets-library-mcp = neuron_tickets_library_mcp.server:main", entry_points)
+            self.assertIn("neuron-tickets-library = neuron_tickets_library.cli:main", entry_points)
+            # Short aliases; a bare ntl / ngr command is not installed.
+            self.assertIn("ntlib = neuron_tickets_library.cli:main", entry_points)
+            self.assertIn("ntlib-mcp = neuron_tickets_library_mcp.server:main", entry_points)
+            self.assertNotRegex(entry_points, r"(?m)^(ntl|ngr)(-mcp)? =")
+            for asset in ("ntl.png", "ntl.ico"):
+                relative = f"neuron_tickets_library_mcp/assets/{asset}"
                 self.assertIn(relative, paths)
                 with zipfile.ZipFile(wheel) as archive:
                     self.assertEqual(archive.read(relative), (ROOT / "src" / relative).read_bytes())
-            self.assertNotIn("neuron_graph_rag/decision_wiki_import.py", paths)
-            self.assertNotIn("neuron_graph_rag/github_source.py", paths)
+            self.assertNotIn("neuron_tickets_library/decision_wiki_import.py", paths)
+            self.assertNotIn("neuron_tickets_library/github_source.py", paths)
             subprocess.run(
                 [sys.executable, "-m", "pip", "install", "--no-deps", "--target", str(installed), str(wheel)],
                 check=True, capture_output=True, text=True,
@@ -74,25 +79,25 @@ class RuntimeWheelTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 return result.stdout
 
-            location = run("-c", "import neuron_graph_rag; print(neuron_graph_rag.__file__)").strip()
+            location = run("-c", "import neuron_tickets_library; print(neuron_tickets_library.__file__)").strip()
             self.assertTrue(Path(location).is_relative_to(installed), location)
-            run("-c", "from neuron_graph_rag.semantic_retrieval import attach_semantic_retriever; "
-                "from neuron_graph_rag.cpu_shortlist_retrieval import attach_cpu_shortlist_retriever; "
-                "from neuron_graph_rag.cuda_shortlist_retrieval import attach_cuda_shortlist_retriever")
-            run("-c", "from neuron_graph_rag.user_config import resolve_shared; "
-                "from neuron_graph_rag.home_migration import migrate_home; "
+            run("-c", "from neuron_tickets_library.semantic_retrieval import attach_semantic_retriever; "
+                "from neuron_tickets_library.cpu_shortlist_retrieval import attach_cpu_shortlist_retriever; "
+                "from neuron_tickets_library.cuda_shortlist_retrieval import attach_cuda_shortlist_retriever")
+            run("-c", "from neuron_tickets_library.user_config import resolve_shared; "
+                "from neuron_tickets_library.home_migration import migrate_home; "
                 "assert callable(resolve_shared) and callable(migrate_home)")
-            run("-c", "import sys; from neuron_graph_rag.cuda_shortlist_retrieval import LocalPinnedCudaV2M3; "
+            run("-c", "import sys; from neuron_tickets_library.cuda_shortlist_retrieval import LocalPinnedCudaV2M3; "
                 "assert 'torch' not in sys.modules and 'transformers' not in sys.modules; "
                 "assert LocalPinnedCudaV2M3('missing')._runtime is None")
             run("-c", "import importlib.util; assert importlib.util.find_spec("
-                "'neuron_graph_rag.decision_wiki_import') is None")
-            demo = json.loads(run("-m", "neuron_graph_rag", "demo"))
+                "'neuron_tickets_library.decision_wiki_import') is None")
+            demo = json.loads(run("-m", "neuron_tickets_library", "demo"))
             self.assertEqual(demo["feedback_count"], 1)
-            evaluation = json.loads(run("-m", "neuron_graph_rag", "eval"))
+            evaluation = json.loads(run("-m", "neuron_tickets_library", "eval"))
             self.assertEqual(evaluation["cases"], 3)
             benchmark = json.loads(run(
-                "-m", "neuron_graph_rag", "benchmark", "--fixture",
+                "-m", "neuron_tickets_library", "benchmark", "--fixture",
                 str(ROOT / "tests/fixtures/d1_liplus_benchmark.json"), "--gold",
                 str(ROOT / "tests/fixtures/d1_liplus_benchmark.gold.json"),
             ))
@@ -100,22 +105,22 @@ class RuntimeWheelTest(unittest.TestCase):
             if importlib.util.find_spec("mcp") is not None:
                 run(str(ROOT / "tests/test_tray_icon.py"))
                 self._check_optional_mcp(run)
-                run("-c", "from neuron_graph_rag_mcp.http_server import create_http_app; "
+                run("-c", "from neuron_tickets_library_mcp.http_server import create_http_app; "
                     "assert callable(create_http_app)")
-                self.assertIn("--cuda-cache", run("-m", "neuron_graph_rag_mcp", "--http", "--help"))
-                self.assertIn("--confirm-stopped", run("-m", "neuron_graph_rag_mcp", "--migrate-home", "--help"))
-                run("-c", "from neuron_graph_rag_mcp.native_registration import register_codex; "
+                self.assertIn("--cuda-cache", run("-m", "neuron_tickets_library_mcp", "--http", "--help"))
+                self.assertIn("--confirm-stopped", run("-m", "neuron_tickets_library_mcp", "--migrate-home", "--help"))
+                run("-c", "from neuron_tickets_library_mcp.native_registration import register_codex; "
                     "assert callable(register_codex)")
 
     def _check_optional_mcp(self, run) -> None:
         script = """
 import asyncio
 from mcp import types
-from neuron_graph_rag import NeuronGraphRAG
-from neuron_graph_rag_mcp.server import CONTRACT_VERSION, FeedbackMCPAdapter
+from neuron_tickets_library import NeuronTicketsLibrary
+from neuron_tickets_library_mcp.server import CONTRACT_VERSION, FeedbackMCPAdapter
 
 async def check():
-    with NeuronGraphRAG('mcp.db') as engine:
+    with NeuronTicketsLibrary('mcp.db') as engine:
         engine.add_document('source', 'cache invalidation decision')
     adapter = FeedbackMCPAdapter('mcp.db')
     try:

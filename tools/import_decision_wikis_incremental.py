@@ -9,9 +9,9 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Iterable
 
-from neuron_graph_rag import NeuronGraphRAG
-from neuron_graph_rag.decision_wiki_import import WikiSource
-from neuron_graph_rag.decision_wiki_incremental import apply_plan, build_plan, public_plan
+from neuron_tickets_library import NeuronTicketsLibrary
+from neuron_tickets_library.decision_wiki_import import WikiSource
+from neuron_tickets_library.decision_wiki_incremental import apply_plan, build_plan, public_plan
 
 try:
     from tools.import_decision_wikis import _commit
@@ -56,7 +56,7 @@ def write(sources: Iterable[WikiSource], database: Path) -> dict[str, Any]:
     with closing(sqlite3.connect(backup_file)) as connection:
         if connection.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise RuntimeError(f"backup integrity check failed: {backup_file}")
-    with NeuronGraphRAG(database) as engine:
+    with NeuronTicketsLibrary(database) as engine:
         with engine.store.transaction() as connection:
             connection.execute("BEGIN IMMEDIATE")  # plan and writes see one state
             plan = build_plan(connection, sources)
@@ -71,15 +71,16 @@ def main(argv: list[str] | None = None) -> int:
         "Dry run by default; --write applies the plan after a SQLite backup."
     )
     parser.add_argument("--liplus-wiki", type=Path, required=True)
-    parser.add_argument("--ngr-wiki", type=Path, required=True)
+    parser.add_argument("--ntl-wiki", "--ngr-wiki", dest="ntl_wiki", type=Path, required=True)
     parser.add_argument("--liplus-index", type=Path)
-    parser.add_argument("--ngr-index", type=Path)
+    parser.add_argument("--ntl-index", "--ngr-index", dest="ntl_index", type=Path)
     parser.add_argument("--database", type=Path, required=True)
     parser.add_argument("--write", action="store_true", help="apply the plan (default: dry run)")
     arguments = parser.parse_args(argv)
     sources = (
         WikiSource("Liplus-Project/liplus-language", arguments.liplus_wiki, arguments.liplus_index or arguments.liplus_wiki / "Decision-Structure.md", _commit(arguments.liplus_wiki)),
-        WikiSource("Liplus-Project/neuron-graph-rag", arguments.ngr_wiki, arguments.ngr_index or arguments.ngr_wiki / "Decision-Structure.md", _commit(arguments.ngr_wiki)),
+        # Recorded judgment key: the pre-rename slug stays the store identity (#361).
+        WikiSource("Liplus-Project/neuron-graph-rag", arguments.ntl_wiki, arguments.ntl_index or arguments.ntl_wiki / "Decision-Structure.md", _commit(arguments.ntl_wiki)),
     )
     try:
         result = write(sources, arguments.database) if arguments.write else dry_run(sources, arguments.database)

@@ -4,12 +4,12 @@ import argparse
 import json
 from pathlib import Path
 
-from neuron_graph_rag.database_home import migrate_database
+from neuron_tickets_library.database_home import migrate_database
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Copy one NGR SQLite database to a new explicit location"
+        description="Copy one NTL SQLite database to a new explicit location"
     )
     parser.add_argument("--source", type=Path, required=True)
     parser.add_argument("--destination", type=Path, required=True)

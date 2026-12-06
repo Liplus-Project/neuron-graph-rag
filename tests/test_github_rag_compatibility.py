@@ -5,8 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from neuron_graph_rag import EngineConfig, NeuronGraphRAG
-from neuron_graph_rag.github_source import (
+from neuron_tickets_library import EngineConfig, NeuronTicketsLibrary
+from neuron_tickets_library.github_source import (
     GitHubSnapshot,
     changed_paths,
     index_github_snapshot,
@@ -33,7 +33,7 @@ class GitHubRagCompatibilityTest(unittest.TestCase):
             use_dense_retrieval=False,
             use_graph_propagation=False,
         )
-        with NeuronGraphRAG(config=config) as engine:
+        with NeuronTicketsLibrary(config=config) as engine:
             receipt = index_github_snapshot(engine, snapshot)
             trace = engine.search("dense sparse rerank", now=0.0)
 

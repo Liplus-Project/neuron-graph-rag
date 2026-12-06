@@ -4,9 +4,9 @@ import json
 import unittest
 from pathlib import Path
 
-from neuron_graph_rag import (
+from neuron_tickets_library import (
     EngineConfig,
-    NeuronGraphRAG,
+    NeuronTicketsLibrary,
     PrecisionControl,
     decompose_exclusion_intent,
 )
@@ -77,7 +77,7 @@ class ExclusionIntentParsingTest(unittest.TestCase):
             decompose_exclusion_intent("deployment without")
 
     def test_normal_word_boundaries_do_not_match_exclusion_phrase(self) -> None:
-        with NeuronGraphRAG(config=lexical_config()) as engine:
+        with NeuronTicketsLibrary(config=lexical_config()) as engine:
             engine.add_document("trust", "editor trust policy")
             trace = engine.search("editor without Rust", limit=1, now=1.0)
         self.assertEqual([hit.node.node_id for hit in trace.hits], ["trust"])
@@ -85,7 +85,7 @@ class ExclusionIntentParsingTest(unittest.TestCase):
 
 class ExclusionIntentSearchTest(unittest.TestCase):
     def test_subject_negation_does_not_negate_exclusion_mention(self) -> None:
-        with NeuronGraphRAG(config=lexical_config()) as engine:
+        with NeuronTicketsLibrary(config=lexical_config()) as engine:
             engine.add_document(
                 "docker-subject",
                 "Docker does not use root privileges in this deployment",
@@ -102,7 +102,7 @@ class ExclusionIntentSearchTest(unittest.TestCase):
     def test_candidate_side_negation_scenarios(self) -> None:
         for case in CANDIDATE_NEGATION_CASES["scenario_cases"]:
             with self.subTest(case=case["id"]):
-                with NeuronGraphRAG(config=lexical_config()) as engine:
+                with NeuronTicketsLibrary(config=lexical_config()) as engine:
                     for document in case["documents"]:
                         engine.add_document(
                             document["node_id"], document["text"]
@@ -148,7 +148,7 @@ class ExclusionIntentSearchTest(unittest.TestCase):
     def test_frozen_search_cases(self) -> None:
         for case in CASES["search_cases"]:
             with self.subTest(case=case["id"]):
-                with NeuronGraphRAG(config=lexical_config()) as engine:
+                with NeuronTicketsLibrary(config=lexical_config()) as engine:
                     for document in case["documents"]:
                         engine.add_document(
                             document["node_id"], document["text"]
@@ -175,7 +175,7 @@ class ExclusionIntentSearchTest(unittest.TestCase):
             max_hops=1,
             use_dense_retrieval=False,
         )
-        with NeuronGraphRAG(config=config) as engine:
+        with NeuronTicketsLibrary(config=config) as engine:
             engine.add_document("source", "alpha deployment")
             engine.add_document("docker", "Docker cluster")
             engine.add_document("safe", "alpha release")
@@ -208,7 +208,7 @@ class ExclusionIntentSearchTest(unittest.TestCase):
         )
         for case_id in case_ids:
             with self.subTest(case=case_id):
-                with NeuronGraphRAG(config=lexical_config()) as engine:
+                with NeuronTicketsLibrary(config=lexical_config()) as engine:
                     for document in SOURCE_GROUNDED_CORPUS["documents"]:
                         engine.add_document(
                             document["path"],
@@ -225,7 +225,7 @@ class ExclusionIntentSearchTest(unittest.TestCase):
 
     def test_exclusion_runs_after_precision_control_and_before_limit(self) -> None:
         control = PrecisionControl("accept-all", minimum_final_score=0.0)
-        with NeuronGraphRAG(
+        with NeuronTicketsLibrary(
             config=lexical_config(precision_control=control)
         ) as engine:
             engine.add_document("a-docker", "deployment Docker")
@@ -244,7 +244,7 @@ class ExclusionIntentSearchTest(unittest.TestCase):
     def test_excluded_reason_is_in_diagnostics_and_pass_is_in_hit_explain(
         self,
     ) -> None:
-        with NeuronGraphRAG(config=lexical_config()) as engine:
+        with NeuronTicketsLibrary(config=lexical_config()) as engine:
             engine.add_document("excluded", "deployment Docker")
             engine.add_document("safe", "deployment Podman")
             trace = engine.search("deployment without Docker", limit=1, now=1.0)
@@ -258,10 +258,10 @@ class ExclusionIntentSearchTest(unittest.TestCase):
         self.assertTrue(trace.hits[0].explain()["exclusion_intent"]["accepted"])
 
     def test_no_exclusion_keeps_exact_existing_search_contract(self) -> None:
-        with NeuronGraphRAG(config=lexical_config()) as left_engine:
+        with NeuronTicketsLibrary(config=lexical_config()) as left_engine:
             left_engine.add_document("a", "notebook migration")
             left = left_engine.search("notebook migration", limit=1, now=1.0)
-        with NeuronGraphRAG(config=lexical_config()) as right_engine:
+        with NeuronTicketsLibrary(config=lexical_config()) as right_engine:
             right_engine.add_document("a", "notebook migration")
             right = right_engine.search("notebook migration", limit=1, now=1.0)
         self.assertEqual(left.hits, right.hits)

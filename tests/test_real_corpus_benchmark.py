@@ -5,8 +5,8 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
-from neuron_graph_rag.benchmark import _cohort_metrics, read_gold, run_benchmark
-from neuron_graph_rag.d1_fixture import read_fixture
+from neuron_tickets_library.benchmark import _cohort_metrics, read_gold, run_benchmark
+from neuron_tickets_library.d1_fixture import read_fixture
 from tools.acquire_d1_fixture import assert_connected
 
 

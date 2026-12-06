@@ -12,14 +12,14 @@ $env:HF_XET_CACHE = "$PWD/.semantic-hf/xet"
 ```python
 from tempfile import TemporaryDirectory
 from pathlib import Path
-from neuron_graph_rag.engine import NeuronGraphRAG
-from neuron_graph_rag.semantic_retrieval import (
+from neuron_tickets_library.engine import NeuronTicketsLibrary
+from neuron_tickets_library.semantic_retrieval import (
     MultilingualE5, SemanticRetriever, attach_semantic_retriever,
 )
 
 retriever = SemanticRetriever(MultilingualE5(".semantic-model-cache", threads=4))
 with TemporaryDirectory() as directory:
-    with NeuronGraphRAG(Path(directory) / "trial.db") as engine:
+    with NeuronTicketsLibrary(Path(directory) / "trial.db") as engine:
         attach_semantic_retriever(engine, retriever)
         engine.add_document("refund", "Customers can get their money back within thirty days.")
         engine.add_document("parcel", "Delivery takes three working days.")

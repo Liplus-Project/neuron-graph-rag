@@ -2,7 +2,7 @@
 
 ## 目的
 
-実際の Li+ D1 corpus 上で、現行 NGR MVP の graph-integrated retrieval が baseline hybrid より有用かを再現可能に観測する。順位だけでなく、説明経路と success feedback の局所性を同じ固定契約で検査する。
+実際の Li+ D1 corpus 上で、現行 NTL MVP の graph-integrated retrieval が baseline hybrid より有用かを再現可能に観測する。順位だけでなく、説明経路と success feedback の局所性を同じ固定契約で検査する。
 
 ## 固定入力
 
@@ -31,7 +31,7 @@ fixture の node 集合、gold query、許容 rank、期待 path、判定規則�
 ## 実行
 
 ```bash
-python -m neuron_graph_rag benchmark \
+python -m neuron_tickets_library benchmark \
   --fixture tests/fixtures/d1_liplus_benchmark.json \
   --gold tests/fixtures/d1_liplus_benchmark.gold.json \
   --output tests/fixtures/d1_liplus_benchmark.result.json

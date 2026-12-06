@@ -2,7 +2,7 @@
 
 ## 目的と既定値
 
-この文書は、relation path の success feedback を独立 evidence と serving edge update に分離する opt-in candidate の正本である。candidate は `neuron_graph_rag.evidence_feedback.EngineConfig` と `NeuronGraphRAG` から明示的に利用する。既存の `neuron_graph_rag.engine` と package root の class identity、`SQLiteStore.apply_success_feedback` の引数と2要素返却は変更しない。candidate 専用 storage path は `apply_evidence_gated_success_feedback` とする。
+この文書は、relation path の success feedback を独立 evidence と serving edge update に分離する opt-in candidate の正本である。candidate は `neuron_tickets_library.evidence_feedback.EngineConfig` と `NeuronTicketsLibrary` から明示的に利用する。既存の `neuron_tickets_library.engine` と package root の class identity、`SQLiteStore.apply_success_feedback` の引数と2要素返却は変更しない。candidate 専用 storage path は `apply_evidence_gated_success_feedback` とする。
 
 candidate の `EngineConfig.relation_feedback_evidence_quorum` は正の整数で、既定値は `1` とする。既定値では最初の独立 success trace が従来どおり一回の bounded reinforcement を発火し、learning rate、maximum edge weight、fusion、normalization の既定値を変更しない。`2` 以上を明示した場合だけ quorum 到達前の serving weight update を遅延する。optional MCP adapter はこの明示 candidate path を利用し、core と同じ evidence receipt を返す。
 

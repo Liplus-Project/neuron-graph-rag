@@ -2,7 +2,7 @@
 
 ## 目的と有効化境界
 
-この文書は、soft-start が加算した relation feedback を、保存済み trace と credited path へ因果帰属できる negative delayed outcome に限って可逆に不活性化する candidate の正本である。candidate は `neuron_graph_rag.evidence_feedback.EngineConfig` の `outcome_driven_feedback_deactivation=True` で明示的に有効化し、`soft_start_feedback_reinforcement=True`、`soft_start_feedback_ratio`、`confirmation_decay_ratio` を同時に必要とする。
+この文書は、soft-start が加算した relation feedback を、保存済み trace と credited path へ因果帰属できる negative delayed outcome に限って可逆に不活性化する candidate の正本である。candidate は `neuron_tickets_library.evidence_feedback.EngineConfig` の `outcome_driven_feedback_deactivation=True` で明示的に有効化し、`soft_start_feedback_reinforcement=True`、`soft_start_feedback_ratio`、`confirmation_decay_ratio` を同時に必要とする。
 
 既定値は `False` である。無効時は `corrected`、`rolled_back`、`superseded` を従来どおり audit-only で保存し、既存 config fingerprint、library default、MCP default、local serving config を変更しない。candidate は一般的な負の reinforcement、時間経過だけの decay、未利用だけを理由にした減衰を導入しない。
 
@@ -56,4 +56,4 @@ mechanics test と result-free preflight の通過は、candidate の有用性�
 - [Confirmed-outcome feedback reinforcement](confirmed-outcome-feedback-reinforcement.md)
 - [Optional MCP Feedback Interface](optional-mcp-interface.md)
 - [Decision Structure](Decision-Structure.md)
-- [Issue #111](https://github.com/Liplus-Project/neuron-graph-rag/issues/111)
+- [Issue #111](https://github.com/Liplus-Project/neuron-tickets-library/issues/111)

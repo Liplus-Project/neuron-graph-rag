@@ -4,12 +4,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from neuron_graph_rag import EngineConfig, NeuronGraphRAG
+from neuron_tickets_library import EngineConfig, NeuronTicketsLibrary
 
 
 class EngineTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.engine = NeuronGraphRAG(
+        self.engine = NeuronTicketsLibrary(
             config=EngineConfig(
                 sparse_weight=1.0,
                 dense_weight=0.0,
@@ -131,7 +131,7 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(self.engine.store.count_feedback(), 0)
 
     def test_reinforcement_never_reduces_weight_above_ceiling(self) -> None:
-        with NeuronGraphRAG(
+        with NeuronTicketsLibrary(
             config=EngineConfig(
                 sparse_weight=1.0,
                 dense_weight=0.0,
@@ -159,14 +159,14 @@ class PersistenceTest(unittest.TestCase):
     def test_nodes_edges_and_history_survive_reopen(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "rag.db"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 engine.add_document("a", "alpha")
                 engine.add_document("b", "beta")
                 engine.add_edge("a", "b", "supports", weight=0.4)
                 trace = engine.search("alpha", limit=2, now=1_000.0)
                 engine.record_success(trace.trace_id, ["b"], now=1_001.0)
 
-            with NeuronGraphRAG(database) as reopened:
+            with NeuronTicketsLibrary(database) as reopened:
                 self.assertEqual(len(reopened.store.list_nodes()), 2)
                 self.assertGreater(
                     reopened.store.edge("a", "b", "supports").weight, 0.4

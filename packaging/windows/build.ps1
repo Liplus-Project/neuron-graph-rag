@@ -11,7 +11,7 @@ New-Item -ItemType Directory -Force $packageSource | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'pyproject.toml'), (Join-Path $root 'setup.cfg'), (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE'), (Join-Path $root 'NOTICE') -Destination $packageSource
 $releaseSrc = Join-Path $packageSource 'src'
 New-Item -ItemType Directory -Force $releaseSrc | Out-Null
-Copy-Item -LiteralPath (Join-Path $root 'src/neuron_graph_rag'), (Join-Path $root 'src/neuron_graph_rag_mcp') -Destination $releaseSrc -Recurse
+Copy-Item -LiteralPath (Join-Path $root 'src/neuron_tickets_library'), (Join-Path $root 'src/neuron_tickets_library_mcp') -Destination $releaseSrc -Recurse
 $releaseProject = Join-Path $packageSource 'pyproject.toml'
 $projectContent = [System.IO.File]::ReadAllText($releaseProject)
 $releaseContent = [regex]::Replace($projectContent, '(?m)^version = "[0-9]+\.[0-9]+\.[0-9]+"$', "version = `"$version`"")
@@ -28,7 +28,7 @@ if ($Flavor -eq 'cuda') {
   if ($LASTEXITCODE) { throw 'CUDA runtime installation failed' }
 }
 python -m pip install --disable-pip-version-check --no-deps "$packageSource"
-if ($LASTEXITCODE) { throw 'NGR installation failed' }
+if ($LASTEXITCODE) { throw 'NTL installation failed' }
 # Keep unrelated runner tools' DLLs out of PyInstaller's dependency search.
 $pythonHome = python -c 'import sys; print(sys.base_prefix)'
 if ($LASTEXITCODE) { throw 'Python runtime lookup failed' }
@@ -37,8 +37,8 @@ if ($LASTEXITCODE) { throw 'Python executable lookup failed' }
 $pythonScripts = Split-Path -Parent $pythonExe
 $env:PATH = "$pythonScripts;$pythonHome;$env:SystemRoot\System32;$env:SystemRoot"
 
-$arguments = @('--noconfirm','--clean','--onedir','--name','NGR','--distpath',$bundleRoot,'--workpath',(Join-Path $bundleRoot 'work'),'--specpath',$bundleRoot,'--copy-metadata','neuron-graph-rag','--collect-submodules','neuron_graph_rag')
-$arguments += @('--icon',(Join-Path $releaseSrc 'neuron_graph_rag_mcp\assets\ngr.ico'),'--collect-data','neuron_graph_rag_mcp')
+$arguments = @('--noconfirm','--clean','--onedir','--name','NTL','--distpath',$bundleRoot,'--workpath',(Join-Path $bundleRoot 'work'),'--specpath',$bundleRoot,'--copy-metadata','neuron-tickets-library','--collect-submodules','neuron_tickets_library')
+$arguments += @('--icon',(Join-Path $releaseSrc 'neuron_tickets_library_mcp\assets\ntl.ico'),'--collect-data','neuron_tickets_library_mcp')
 # MCP's optional CLI imports typer and exits when that unrelated extra is absent.
 # The application imports the MCP client/server modules statically; collecting
 # every mcp.* module would include its unrelated CLI and fail the build.
@@ -56,8 +56,8 @@ if ($LASTEXITCODE) { throw 'PyInstaller build failed' }
 # source is unavailable or ambiguous; System32 and wheel copies are not sources.
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 if (-not (Test-Path -LiteralPath $vswhere -PathType Leaf)) { throw 'Visual Studio locator not found' }
-$expectedInstallation = $env:NGR_VC_REDIST_INSTALLATION
-if (-not $expectedInstallation) { throw 'NGR_VC_REDIST_INSTALLATION must identify the verified Community installation' }
+$expectedInstallation = $env:NTL_VC_REDIST_INSTALLATION
+if (-not $expectedInstallation) { throw 'NTL_VC_REDIST_INSTALLATION must identify the verified Community installation' }
 $installations = @(& $vswhere -all -products Microsoft.VisualStudio.Product.Community -property installationPath)
 if ($LASTEXITCODE) { throw 'Visual Studio installation lookup failed' }
 $runtimeNames = @('msvcp140.dll','msvcp140_1.dll','vcruntime140.dll','vcruntime140_1.dll')
@@ -85,7 +85,7 @@ foreach ($dllName in $runtimeNames) {
   if ($data.Length -lt ($peOffset + 6) -or [BitConverter]::ToUInt32($data, $peOffset) -ne 0x4550 -or [BitConverter]::ToUInt16($data, $peOffset + 4) -ne 0x8664) {
     throw "VC runtime is not x64 PE: $source"
   }
-  $destination = Join-Path $bundleRoot "NGR\_internal\$dllName"
+  $destination = Join-Path $bundleRoot "NTL\_internal\$dllName"
   Copy-Item -LiteralPath $source -Destination $destination -Force
   $sourceHash = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
   if ((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant() -ne $sourceHash) { throw "VC runtime copy changed: $dllName" }
@@ -93,14 +93,14 @@ foreach ($dllName in $runtimeNames) {
 }
 $runtimeProvenance = Join-Path $bundleRoot 'vc-runtime-source.json'
 $editionTerms = 'https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/'
-@{ schema = 'ngr.vc-redist-source/v1'; installation = $selected.Installation; edition = $selected.Edition; edition_terms = $editionTerms; redist_directory = $selected.Crt; files = $runtimeFiles } |
+@{ schema = 'ntl.vc-redist-source/v1'; installation = $selected.Installation; edition = $selected.Edition; edition_terms = $editionTerms; redist_directory = $selected.Crt; files = $runtimeFiles } |
   ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $runtimeProvenance -Encoding utf8
-& "$bundleRoot\NGR\NGR.exe" --version
+& "$bundleRoot\NTL\NTL.exe" --version
 if ($LASTEXITCODE) { throw 'Frozen executable version probe failed' }
-python (Join-Path $root 'packaging\windows\collect_notices.py') --analysis (Join-Path $bundleRoot 'work\NGR\Analysis-00.toc') --bundle (Join-Path $bundleRoot 'NGR') --repository $root --flavor $Flavor --vc-source-manifest $runtimeProvenance
+python (Join-Path $root 'packaging\windows\collect_notices.py') --analysis (Join-Path $bundleRoot 'work\NTL\Analysis-00.toc') --bundle (Join-Path $bundleRoot 'NTL') --repository $root --flavor $Flavor --vc-source-manifest $runtimeProvenance
 if ($LASTEXITCODE) { throw 'Bundled license collection failed' }
-@{ schema = 'ngr.windows-package/v1'; version = $version; flavor = $Flavor } | ConvertTo-Json | Set-Content -Path (Join-Path $bundleRoot 'NGR\package-manifest.json') -Encoding utf8
-$bundleBytes = (Get-ChildItem -LiteralPath (Join-Path $bundleRoot 'NGR') -File -Recurse | Measure-Object -Property Length -Sum).Sum
+@{ schema = 'ntl.windows-package/v1'; version = $version; flavor = $Flavor } | ConvertTo-Json | Set-Content -Path (Join-Path $bundleRoot 'NTL\package-manifest.json') -Encoding utf8
+$bundleBytes = (Get-ChildItem -LiteralPath (Join-Path $bundleRoot 'NTL') -File -Recurse | Measure-Object -Property Length -Sum).Sum
 Write-Output "BUNDLE_SIZE_BYTES=$bundleBytes"
 
 $innoVersion = '6.7.3'
@@ -115,13 +115,18 @@ $innoProcess = Start-Process -FilePath $innoInstaller -ArgumentList @('/VERYSILE
 if ($innoProcess.ExitCode) { throw "Inno Setup installation failed with code $($innoProcess.ExitCode)" }
 $compiler = Join-Path $innoDir 'ISCC.exe'
 if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) { throw "Verified Inno Setup compiler not found: $compiler" }
-& $compiler "/DAppVersion=$version" "/DFlavor=$Flavor" "/DBundleDir=$bundleRoot\NGR" "/DOutputRoot=$outputRoot" (Join-Path $root 'packaging\windows\installer.iss')
+& $compiler "/DAppVersion=$version" "/DFlavor=$Flavor" "/DBundleDir=$bundleRoot\NTL" "/DOutputRoot=$outputRoot" (Join-Path $root 'packaging\windows\installer.iss')
 if ($LASTEXITCODE) { throw 'Inno Setup compile failed' }
 
-$fileName = "NGR-$version-windows-x64-$Flavor-setup.exe"
+$fileName = "NTL-$version-windows-x64-$Flavor-setup.exe"
 $setupFile = Join-Path $outputRoot $fileName
 $digest = (Get-FileHash $setupFile -Algorithm SHA256).Hash.ToLowerInvariant()
 $setupBytes = (Get-Item $setupFile).Length
 Write-Output "SETUP_SIZE_BYTES=$setupBytes"
 "$digest *$fileName" | Set-Content -Path "$setupFile.sha256" -Encoding ascii
-@{ schema = 'ngr.windows-package/v1'; version = $version; flavor = $Flavor; setup_file = $fileName; sha256 = $digest; size = $setupBytes; bundle_size_bytes = $bundleBytes } | ConvertTo-Json | Set-Content -Path (Join-Path $outputRoot 'package-manifest.json') -Encoding utf8
+# Rename transition (#361): the same installer bytes under the pre-rename asset name,
+# which updaters installed before the rename look for.
+$legacyFileName = "NGR-$version-windows-x64-$Flavor-setup.exe"
+Copy-Item -LiteralPath $setupFile -Destination (Join-Path $outputRoot $legacyFileName)
+"$digest *$legacyFileName" | Set-Content -Path (Join-Path $outputRoot "$legacyFileName.sha256") -Encoding ascii
+@{ schema = 'ntl.windows-package/v1'; version = $version; flavor = $Flavor; setup_file = $fileName; legacy_setup_file = $legacyFileName; sha256 = $digest; size = $setupBytes; bundle_size_bytes = $bundleBytes } | ConvertTo-Json | Set-Content -Path (Join-Path $outputRoot 'package-manifest.json') -Encoding utf8

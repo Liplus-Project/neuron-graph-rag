@@ -10,11 +10,11 @@ from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
-from neuron_graph_rag.config_provenance import effective_config_provenance, effective_search_surface
-from neuron_graph_rag.database_home import prepare_database, resolve_database
-from neuron_graph_rag.evidence_feedback import EngineConfig
-from neuron_graph_rag import home_migration as migration
-from neuron_graph_rag.user_config import config_path, ensure_config, ngr_home, read_config, resolve_shared, write_config
+from neuron_tickets_library.config_provenance import effective_config_provenance, effective_search_surface
+from neuron_tickets_library.database_home import prepare_database, resolve_database
+from neuron_tickets_library.evidence_feedback import EngineConfig
+from neuron_tickets_library import home_migration as migration
+from neuron_tickets_library.user_config import config_path, ensure_config, ntl_home, read_config, resolve_shared, write_config
 
 
 class SharedHomeTest(unittest.TestCase):
@@ -52,12 +52,12 @@ class SharedHomeTest(unittest.TestCase):
         finally:
             os.chdir(original)
         self.assertEqual(first, second)
-        self.assertEqual(first.database, self.home / ".ngr/db/config.db")
-        self.assertEqual(first.cuda_cache, self.home / ".ngr/cache/shortlist.db")
+        self.assertEqual(first.database, self.home / ".ntl/db/config.db")
+        self.assertEqual(first.cuda_cache, self.home / ".ntl/cache/shortlist.db")
         self.assertEqual(first.cuda_identity()["cuda_device"], 2)
-        self.assertEqual(resolve_shared(home=self.home, environ={"NGR_PORT": "9000"}).port, 9000)
+        self.assertEqual(resolve_shared(home=self.home, environ={"NTL_PORT": "9000"}).port, 9000)
         explicit = resolve_shared(argparse.Namespace(database="~/explicit.db", port=9001),
-                                  home=self.home, environ={"NGR_DATABASE": "~/env.db", "NGR_PORT": "9000"})
+                                  home=self.home, environ={"NTL_DATABASE": "~/env.db", "NTL_PORT": "9000"})
         self.assertEqual(explicit.database, self.home / "explicit.db")
         self.assertEqual(explicit.port, 9001)
 
@@ -135,8 +135,8 @@ class SharedHomeTest(unittest.TestCase):
                 self.assertEqual(effective_search_surface(config), "relation")
 
     def test_feedback_policy_is_read_from_config_only(self):
-        environment = {"NGR_SOFT_START_FEEDBACK_REINFORCEMENT": "true", "NGR_SOFT_START_FEEDBACK_RATIO": "0.25",
-                       "NGR_CONFIRMATION_DECAY_RATIO": "0.5", "NGR_OUTCOME_DRIVEN_FEEDBACK_DEACTIVATION": "true"}
+        environment = {"NTL_SOFT_START_FEEDBACK_REINFORCEMENT": "true", "NTL_SOFT_START_FEEDBACK_RATIO": "0.25",
+                       "NTL_CONFIRMATION_DECAY_RATIO": "0.5", "NTL_OUTCOME_DRIVEN_FEEDBACK_DEACTIVATION": "true"}
         command_line = argparse.Namespace(**{name: True for name in self.SOFT_START})
         self.assertEqual(resolve_shared(command_line, home=self.home, environ=environment).feedback, {})
 
@@ -197,7 +197,7 @@ class SharedHomeTest(unittest.TestCase):
         self.source()
         with self.assertRaises(ValueError):
             prepare_database(resolve_database(home=self.home, environ={}))
-        self.assertFalse((ngr_home(self.home) / "db").exists())
+        self.assertFalse((ntl_home(self.home) / "db").exists())
         explicit = resolve_database("~/managed.db", home=self.home, environ={})
         self.assertEqual(explicit.path, self.home / "managed.db")
 
@@ -212,7 +212,7 @@ class SharedHomeTest(unittest.TestCase):
         with closing(sqlite3.connect(database)) as connection:
             self.assertEqual(connection.execute("SELECT text FROM records").fetchone()[0], "migration data")
         self.assertEqual(migration.migrate_home(home=self.home, confirm_stopped=True)["status"], "complete")
-        self.assertFalse((ngr_home(self.home) / "home-migration.pending").exists())
+        self.assertFalse((ntl_home(self.home) / "home-migration.pending").exists())
 
     def test_migration_requires_stopped_processes_and_sqlite_writers(self):
         source = self.source()
@@ -229,7 +229,7 @@ class SharedHomeTest(unittest.TestCase):
         finally:
             writer.rollback()
             writer.close()
-        self.assertFalse((ngr_home(self.home) / "db/knowledge.db").exists())
+        self.assertFalse((ntl_home(self.home) / "db/knowledge.db").exists())
 
     def test_runtime_restart_before_cutover_is_rejected_and_recoverable(self):
         self.source()
@@ -246,7 +246,7 @@ class SharedHomeTest(unittest.TestCase):
         with patch.object(migration, "write_config", side_effect=OSError("save failed")):
             with self.assertRaises(OSError):
                 migration.migrate_home(home=self.home, confirm_stopped=True)
-        target = ngr_home(self.home) / "db/knowledge.db"
+        target = ntl_home(self.home) / "db/knowledge.db"
         original = target.read_bytes()
         with self.assertRaises(ValueError):
             resolve_shared(home=self.home, environ={})
@@ -266,14 +266,14 @@ class SharedHomeTest(unittest.TestCase):
         with patch.object(migration, "atomic_json", side_effect=fail_second):
             with self.assertRaises(OSError):
                 migration.migrate_home(home=self.home, confirm_stopped=True)
-        receipt = json.loads((ngr_home(self.home) / "home-migration.json").read_text())
+        receipt = json.loads((ntl_home(self.home) / "home-migration.json").read_text())
         self.assertEqual(receipt["status"], "planned")
         migration.migrate_home(home=self.home, confirm_stopped=True)
         self.assertTrue(migration.migration_completed(self.home))
 
     def test_unrecorded_conflicts_corruption_and_changed_recovery_output_are_retained(self):
         self.source()
-        destination = ngr_home(self.home) / "db/knowledge.db"
+        destination = ntl_home(self.home) / "db/knowledge.db"
         destination.parent.mkdir(parents=True)
         destination.write_bytes(b"existing")
         with self.assertRaises(FileExistsError):
@@ -293,7 +293,7 @@ class SharedHomeTest(unittest.TestCase):
         write_config({"database": "~/managed.db"}, home=self.home)
         with self.assertRaises(ValueError):
             migration.migrate_home(home=self.home, confirm_stopped=True)
-        self.assertFalse((ngr_home(self.home) / "db/knowledge.db").exists())
+        self.assertFalse((ntl_home(self.home) / "db/knowledge.db").exists())
 
 
 if __name__ == "__main__":

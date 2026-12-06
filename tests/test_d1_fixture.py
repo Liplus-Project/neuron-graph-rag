@@ -6,8 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from neuron_graph_rag import EngineConfig, NeuronGraphRAG
-from neuron_graph_rag.d1_fixture import load_fixture, read_fixture
+from neuron_tickets_library import EngineConfig, NeuronTicketsLibrary
+from neuron_tickets_library.d1_fixture import load_fixture, read_fixture
 from tools.acquire_d1_fixture import (
     build_coverage_query,
     redact,
@@ -242,7 +242,7 @@ class RealCorpusFixtureTest(unittest.TestCase):
 
     def test_real_fixture_exercises_ingest_graph_search_time_and_feedback(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
-            with NeuronGraphRAG(
+            with NeuronTicketsLibrary(
                 Path(directory) / "fixture.db",
                 config=EngineConfig(
                     sparse_weight=1.0,

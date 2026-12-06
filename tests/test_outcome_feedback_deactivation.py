@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from neuron_graph_rag import FeedbackLedger, SourceUseEvent
-from neuron_graph_rag.config_provenance import effective_config_provenance
-from neuron_graph_rag.evidence_feedback import EngineConfig, NeuronGraphRAG
+from neuron_tickets_library import FeedbackLedger, SourceUseEvent
+from neuron_tickets_library.config_provenance import effective_config_provenance
+from neuron_tickets_library.evidence_feedback import EngineConfig, NeuronTicketsLibrary
 
 
 def _config() -> EngineConfig:
@@ -26,7 +26,7 @@ def _config() -> EngineConfig:
     )
 
 
-def _populate(engine: NeuronGraphRAG) -> None:
+def _populate(engine: NeuronTicketsLibrary) -> None:
     engine.add_document("source", "alpha lexical source")
     engine.add_document("target", "distant relation target")
     engine.add_document("sibling", "uncredited sibling")
@@ -38,7 +38,7 @@ def _populate(engine: NeuronGraphRAG) -> None:
 
 
 def _used_relation(
-    engine: NeuronGraphRAG, index: int
+    engine: NeuronTicketsLibrary, index: int
 ) -> tuple[FeedbackLedger, str, object]:
     ledger = FeedbackLedger(engine)
     trace = engine.search_channels("alpha", limit=5, now=1_000.0 + index).relation
@@ -67,7 +67,7 @@ class OutcomeFeedbackDeactivationTest(unittest.TestCase):
             EngineConfig(outcome_driven_feedback_deactivation=True)
 
     def test_correction_exactly_reverses_credited_and_sibling_mutations(self) -> None:
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             ledger, trace_id, used = _used_relation(engine, 1)
             self.assertIsNotNone(used.feedback)
@@ -137,7 +137,7 @@ class OutcomeFeedbackDeactivationTest(unittest.TestCase):
     def test_rollback_is_trace_scoped_and_persists_across_restart(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "deactivation.sqlite"
-            with NeuronGraphRAG(database, config=_config()) as engine:
+            with NeuronTicketsLibrary(database, config=_config()) as engine:
                 _populate(engine)
                 ledger, first_trace, _ = _used_relation(engine, 1)
                 _, second_trace, _ = _used_relation(engine, 2)
@@ -156,7 +156,7 @@ class OutcomeFeedbackDeactivationTest(unittest.TestCase):
                     "WHERE trace_id = ? AND active = 1",
                     (first_trace,),
                 ).fetchone()[0]
-            with NeuronGraphRAG(database, config=_config()) as engine:
+            with NeuronTicketsLibrary(database, config=_config()) as engine:
                 receipt = FeedbackLedger(engine).record_outcome(
                     first_trace,
                     ["target"],
@@ -178,7 +178,7 @@ class OutcomeFeedbackDeactivationTest(unittest.TestCase):
                 self.assertEqual(active_second, 1)
 
     def test_superseded_edge_is_dormant_until_saved_path_is_confirmed(self) -> None:
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             ledger, trace_id, _ = _used_relation(engine, 1)
             superseded = ledger.record_outcome(
@@ -216,7 +216,7 @@ class OutcomeFeedbackDeactivationTest(unittest.TestCase):
             )
 
     def test_duplicate_confirmation_does_not_reactivate_and_reversal_has_floor(self) -> None:
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             ledger, first_trace, _ = _used_relation(engine, 1)
             ledger.record_outcome(
@@ -271,7 +271,7 @@ class OutcomeFeedbackDeactivationTest(unittest.TestCase):
             )
 
     def test_unattributed_and_atomic_failures_do_not_partially_mutate(self) -> None:
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             ledger, trace_id, _ = _used_relation(engine, 1)
             before = engine.store.list_edges()

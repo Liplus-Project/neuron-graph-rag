@@ -336,7 +336,7 @@ wheels = [
 ]
 
 [[package]]
-name = "neuron-graph-rag"
+name = "neuron-tickets-library"
 version = "0.1.0"
 source = { editable = "." }
 

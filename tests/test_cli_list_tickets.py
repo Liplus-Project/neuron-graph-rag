@@ -11,8 +11,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from neuron_graph_rag import NeuronGraphRAG
-from neuron_graph_rag.cli import list_tickets, main
+from neuron_tickets_library import NeuronTicketsLibrary
+from neuron_tickets_library.cli import list_tickets, main
 
 
 class ListTicketsCliTest(unittest.TestCase):
@@ -20,11 +20,11 @@ class ListTicketsCliTest(unittest.TestCase):
         self._dir = tempfile.TemporaryDirectory()
         self.database = Path(self._dir.name) / "knowledge.db"
         # Keep the engine open, like a running shared server holding the WAL database.
-        self.engine = NeuronGraphRAG(self.database)
+        self.engine = NeuronTicketsLibrary(self.database)
         board = self.engine.tickets
         board.create(title="due memo", body="secret body", writer="Lin", review_by="2026-12-01", owner="Lay")
         board.create(title="later memo", body="b", writer="Lin", review_by="2027-01-01")
-        board.create(title="no date", body="b", writer="Lin", repository="Liplus-Project/neuron-graph-rag")
+        board.create(title="no date", body="b", writer="Lin", repository="Liplus-Project/neuron-tickets-library")
         board.create(title="archived due", body="b", writer="Lin", review_by="2026-11-01", state="archived")
 
     def tearDown(self) -> None:
@@ -51,7 +51,7 @@ class ListTicketsCliTest(unittest.TestCase):
                          ["archived due", "due memo"])
         self.assertEqual([t["title"] for t in self._cli("--owner", "Lay")["tickets"]], ["due memo"])
         self.assertEqual(
-            [t["title"] for t in self._cli("--repository", "Liplus-Project/neuron-graph-rag")["tickets"]],
+            [t["title"] for t in self._cli("--repository", "Liplus-Project/neuron-tickets-library")["tickets"]],
             ["no date"],
         )
 
@@ -71,9 +71,9 @@ class ListTicketsCliTest(unittest.TestCase):
     @unittest.skipUnless(importlib.util.find_spec("mcp"), "MCP extra not installed")
     def test_exe_entry_passthrough(self) -> None:
         stdout = io.StringIO()
-        argv = ["NGR.exe", "--list-tickets", "--database", str(self.database), "--due", "--as-of", "2026-12-06"]
+        argv = ["NTL.exe", "--list-tickets", "--database", str(self.database), "--due", "--as-of", "2026-12-06"]
         with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(stdout),                 self.assertRaises(SystemExit) as raised:
-            runpy.run_module("neuron_graph_rag_mcp.__main__", run_name="__main__")
+            runpy.run_module("neuron_tickets_library_mcp.__main__", run_name="__main__")
         self.assertEqual(raised.exception.code, 0)
         self.assertEqual([t["title"] for t in json.loads(stdout.getvalue())["tickets"]], ["due memo"])
 

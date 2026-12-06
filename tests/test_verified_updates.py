@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 try:
-    from neuron_graph_rag_mcp.verified_updates import (
+    from neuron_tickets_library_mcp.verified_updates import (
         DownloadCancelled, InstalledBuild, UpdateError, candidate_from_release,
         check_for_update, download_candidate, installed_build,
     )
@@ -26,15 +26,15 @@ else:
 
 PAYLOAD = b"test installer bytes"
 DIGEST = hashlib.sha256(PAYLOAD).hexdigest()
-FILENAME = "NGR-1.2.3-windows-x64-cpu-setup.exe"
-URL = f"https://github.com/Liplus-Project/neuron-graph-rag/releases/download/v1.2.3/{FILENAME}"
+FILENAME = "NTL-1.2.3-windows-x64-cpu-setup.exe"
+URL = f"https://github.com/Liplus-Project/neuron-tickets-library/releases/download/v1.2.3/{FILENAME}"
 
 
 def release(**overrides):
     result = {
         "tag_name": "v1.2.3", "draft": False, "prerelease": False,
         "published_at": "2026-09-26T00:00:00Z",
-        "html_url": "https://github.com/Liplus-Project/neuron-graph-rag/releases/tag/v1.2.3",
+        "html_url": "https://github.com/Liplus-Project/neuron-tickets-library/releases/tag/v1.2.3",
         "assets": [{"name": FILENAME, "size": len(PAYLOAD),
                     "digest": f"sha256:{DIGEST}", "browser_download_url": URL}],
     }
@@ -57,10 +57,10 @@ class VerifiedUpdatesTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "package-manifest.json").write_text(
-                json.dumps({"schema": "ngr.windows-package/v1", "version": "1.0.0",
+                json.dumps({"schema": "ntl.windows-package/v1", "version": "1.0.0",
                             "flavor": "cuda"}),
                 encoding="utf-8")
-            self.assertEqual(installed_build(root / "NGR.exe"), InstalledBuild("1.0.0", "cuda"))
+            self.assertEqual(installed_build(root / "NTL.exe"), InstalledBuild("1.0.0", "cuda"))
 
     def test_only_newer_published_stable_compatible_release_is_offered(self):
         self.assertEqual(candidate_from_release(release(), self.build).filename, FILENAME)
@@ -85,9 +85,9 @@ class VerifiedUpdatesTests(unittest.TestCase):
             candidate_from_release(release(assets=[]), self.build)
 
     def test_api_failure_does_not_block_service(self):
-        with patch("neuron_graph_rag_mcp.verified_updates._read_json", return_value=release()):
+        with patch("neuron_tickets_library_mcp.verified_updates._read_json", return_value=release()):
             self.assertEqual(check_for_update(self.build).version, "1.2.3")
-        with patch("neuron_graph_rag_mcp.verified_updates._read_json", side_effect=UpdateError("offline")):
+        with patch("neuron_tickets_library_mcp.verified_updates._read_json", side_effect=UpdateError("offline")):
             with self.assertRaisesRegex(UpdateError, "offline"):
                 check_for_update(self.build)
 
@@ -95,12 +95,12 @@ class VerifiedUpdatesTests(unittest.TestCase):
         candidate = candidate_from_release(release(), self.build)
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
-            with patch("neuron_graph_rag_mcp.verified_updates.urllib.request.urlopen",
+            with patch("neuron_tickets_library_mcp.verified_updates.urllib.request.urlopen",
                        return_value=FakeResponse(PAYLOAD)):
                 downloaded = download_candidate(candidate, path)
             self.assertEqual(downloaded.read_bytes(), PAYLOAD)
             downloaded.unlink()
-            with patch("neuron_graph_rag_mcp.verified_updates.urllib.request.urlopen",
+            with patch("neuron_tickets_library_mcp.verified_updates.urllib.request.urlopen",
                        return_value=FakeResponse(b"broken", str(len(PAYLOAD)))):
                 with self.assertRaises(UpdateError):
                     download_candidate(candidate, path)
@@ -119,7 +119,7 @@ class VerifiedUpdatesTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
-            with patch("neuron_graph_rag_mcp.verified_updates.urllib.request.urlopen",
+            with patch("neuron_tickets_library_mcp.verified_updates.urllib.request.urlopen",
                        return_value=CancelAfterFirstRead(PAYLOAD)):
                 with self.assertRaises(DownloadCancelled):
                     download_candidate(candidate, path, cancelled)

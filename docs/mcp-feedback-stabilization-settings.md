@@ -8,7 +8,7 @@ The local MCP stdio server can opt into the controlled feedback stabilization ca
 
 1. The CLI exposes `--relation-feedback-evidence-quorum`, accepts positive integers, and defaults to `1`.
 2. The CLI exposes `--sibling-feedback-normalization`, accepts finite values from `0.0` through `1.0`, and defaults to `0.0`.
-3. The CLI validates both settings and constructs `neuron_graph_rag.evidence_feedback.EngineConfig` before opening the configured SQLite database.
+3. The CLI validates both settings and constructs `neuron_tickets_library.evidence_feedback.EngineConfig` before opening the configured SQLite database.
 4. Invalid feedback settings exit with a CLI usage error before creating or mutating the database.
 5. At normalization `0.0`, the MCP `search` tool retains the existing hybrid `search()` behavior.
 6. At positive normalization, the MCP `search` tool returns `search_channels(...).relation` so later source-use feedback carries relation provenance and can normalize same-source siblings.

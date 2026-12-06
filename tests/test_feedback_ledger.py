@@ -5,11 +5,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from neuron_graph_rag import (
+from neuron_tickets_library import (
     EngineConfig,
     FeedbackContractError,
     FeedbackLedger,
-    NeuronGraphRAG,
+    NeuronTicketsLibrary,
     SourceUseEvent,
 )
 
@@ -17,8 +17,8 @@ from neuron_graph_rag import (
 class FeedbackLedgerTest(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
-        self.database = Path(self.temporary.name) / "ngr.sqlite"
-        self.engine = NeuronGraphRAG(self.database)
+        self.database = Path(self.temporary.name) / "ntl.sqlite"
+        self.engine = NeuronTicketsLibrary(self.database)
         self.feedback = FeedbackLedger(self.engine)
         self.engine.add_document("decision", "cache invalidation decision")
         self.engine.add_document("implementation", "implementation details")
@@ -208,7 +208,7 @@ def _parity_config() -> EngineConfig:
     )
 
 
-def _populate_parity_engine(engine: NeuronGraphRAG) -> None:
+def _populate_parity_engine(engine: NeuronTicketsLibrary) -> None:
     engine.add_document("source", "alpha lexical source")
     engine.add_document("target", "distant relation target")
     engine.add_document("sibling", "unrelated sibling")
@@ -219,8 +219,8 @@ def _populate_parity_engine(engine: NeuronGraphRAG) -> None:
 class FeedbackPlanParityTest(unittest.TestCase):
     def test_normal_credited_path_matches_direct_record_success(self) -> None:
         with (
-            NeuronGraphRAG(config=_parity_config()) as direct,
-            NeuronGraphRAG(config=_parity_config()) as ledger_engine,
+            NeuronTicketsLibrary(config=_parity_config()) as direct,
+            NeuronTicketsLibrary(config=_parity_config()) as ledger_engine,
         ):
             _populate_parity_engine(direct)
             _populate_parity_engine(ledger_engine)
@@ -253,8 +253,8 @@ class FeedbackPlanParityTest(unittest.TestCase):
 
     def test_relation_sibling_normalization_matches_direct_record_success(self) -> None:
         with (
-            NeuronGraphRAG(config=_parity_config()) as direct,
-            NeuronGraphRAG(config=_parity_config()) as ledger_engine,
+            NeuronTicketsLibrary(config=_parity_config()) as direct,
+            NeuronTicketsLibrary(config=_parity_config()) as ledger_engine,
         ):
             _populate_parity_engine(direct)
             _populate_parity_engine(ledger_engine)

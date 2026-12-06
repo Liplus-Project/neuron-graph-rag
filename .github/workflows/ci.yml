@@ -28,7 +28,7 @@ jobs:
       - name: Test
         run: python -m unittest discover -s tests -v
       - name: Eval smoke test
-        run: python -m neuron_graph_rag eval
+        run: python -m neuron_tickets_library eval
   benchmark-versions:
     name: Benchmark reproducibility (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest

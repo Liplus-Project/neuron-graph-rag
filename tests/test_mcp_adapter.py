@@ -15,7 +15,7 @@ import time
 import unittest
 from pathlib import Path
 
-NODE_PROVENANCE = {"writer": "Luna", "source_refs": ["https://github.com/Liplus-Project/neuron-graph-rag/issues/311"]}
+NODE_PROVENANCE = {"writer": "Luna", "source_refs": ["https://github.com/Liplus-Project/neuron-tickets-library/issues/311"]}
 
 MCP_AVAILABLE = importlib.util.find_spec("mcp") is not None
 
@@ -25,7 +25,7 @@ if MCP_AVAILABLE:
     from mcp.client.streamable_http import streamable_http_client
     import httpx2
 
-    from neuron_graph_rag_mcp.server import (
+    from neuron_tickets_library_mcp.server import (
         CONFIRMED_OUTCOME_DESCRIPTION,
         CONFIRMED_SOURCE_USE_DESCRIPTION,
         CONTRACT_VERSION,
@@ -38,19 +38,19 @@ if MCP_AVAILABLE:
         FeedbackMCPAdapter,
         _build_parser,
     )
-    from neuron_graph_rag_mcp.http_server import TOKEN_ENV, create_http_app
-    from neuron_graph_rag_mcp.shared_proxy import _probe
+    from neuron_tickets_library_mcp.http_server import LEGACY_TOKEN_ENV, TOKEN_ENV, create_http_app
+    from neuron_tickets_library_mcp.shared_proxy import _probe
 
-from neuron_graph_rag import NeuronGraphRAG
-from neuron_graph_rag.evidence_feedback import EngineConfig
+from neuron_tickets_library import NeuronTicketsLibrary
+from neuron_tickets_library.evidence_feedback import EngineConfig
 
 
 @unittest.skipUnless(MCP_AVAILABLE, "optional MCP SDK is not installed")
 class MCPAdapterTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
-        self.database = Path(self.temporary.name) / "ngr.sqlite"
-        with NeuronGraphRAG(self.database) as engine:
+        self.database = Path(self.temporary.name) / "ntl.sqlite"
+        with NeuronTicketsLibrary(self.database) as engine:
             engine.add_document("decision", "cache invalidation decision", metadata={"node_provenance": NODE_PROVENANCE})
             engine.add_document("implementation", "implementation detail")
             engine.add_document("alternate", "alternate approach")
@@ -829,7 +829,7 @@ class MCPAdapterTest(unittest.IsolatedAsyncioTestCase):
         )
         parameters = StdioServerParameters(
             command=sys.executable,
-            args=["-m", "neuron_graph_rag_mcp", "--database", str(self.database)],
+            args=["-m", "neuron_tickets_library_mcp", "--database", str(self.database)],
             env={**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[1] / "src")},
         )
         async with (
@@ -837,7 +837,7 @@ class MCPAdapterTest(unittest.IsolatedAsyncioTestCase):
             ClientSession(read_stream, write_stream) as session,
         ):
             initialized = await session.initialize()
-            self.assertEqual(initialized.server_info.version, distribution_version("neuron-graph-rag"))
+            self.assertEqual(initialized.server_info.version, distribution_version("neuron-tickets-library"))
             self.assertIn("AI sessions on the same PC", initialized.instructions)
             self.assertIn("read-only search_judgments", initialized.instructions)
             self.assertIn("decisions or handoff assumptions", initialized.instructions)
@@ -889,7 +889,7 @@ class MCPAdapterTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(evidence[0]["quorum"], 1)
             self.assertTrue(evidence[0]["activated"])
 
-        with NeuronGraphRAG(self.database) as engine:
+        with NeuronTicketsLibrary(self.database) as engine:
             self.assertGreater(
                 engine.store.edge(
                     "decision", "implementation", "implemented_by"
@@ -903,7 +903,7 @@ class MCPAdapterTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_stdio_q3_s1_delays_then_normalizes_on_third_evidence(self) -> None:
         database = Path(self.temporary.name) / "stdio-q3-s1.sqlite"
-        with NeuronGraphRAG(database) as engine:
+        with NeuronTicketsLibrary(database) as engine:
             engine.add_document("source", "stabilization anchor")
             engine.add_document("target", "credited implementation result")
             engine.add_document("sibling", "uncredited sibling result")
@@ -920,7 +920,7 @@ class MCPAdapterTest(unittest.IsolatedAsyncioTestCase):
                 command=sys.executable,
                 args=[
                     "-m",
-                    "neuron_graph_rag_mcp",
+                    "neuron_tickets_library_mcp",
                     "--database",
                     str(database),
                     "--relation-feedback-evidence-quorum",
@@ -968,7 +968,7 @@ class MCPAdapterTest(unittest.IsolatedAsyncioTestCase):
                     len(feedback["reinforced_edges"]), 1 if event_index == 3 else 0
                 )
 
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 target_weights.append(
                     engine.store.edge("source", "target", "supports").weight
                 )
@@ -1012,7 +1012,7 @@ class MCPAdapterTest(unittest.IsolatedAsyncioTestCase):
                     [
                         sys.executable,
                         "-m",
-                        "neuron_graph_rag_mcp",
+                        "neuron_tickets_library_mcp",
                         "--database",
                         str(database),
                         option,
@@ -1034,7 +1034,7 @@ class MCPAdapterTest(unittest.IsolatedAsyncioTestCase):
             [
                 sys.executable,
                 "-m",
-                "neuron_graph_rag_mcp",
+                "neuron_tickets_library_mcp",
                 "--database",
                 str(missing_pair),
                 "--confirmed-outcome-reinforcement",
@@ -1067,7 +1067,7 @@ class MCPAdapterTest(unittest.IsolatedAsyncioTestCase):
                     [
                         sys.executable,
                         "-m",
-                        "neuron_graph_rag_mcp",
+                        "neuron_tickets_library_mcp",
                         "--database",
                         str(database),
                         *options,
@@ -1097,7 +1097,7 @@ class MCPHttpTest(unittest.IsolatedAsyncioTestCase):
     async def test_two_clients_share_one_database_and_reject_foreign_host_origin(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "shared.sqlite"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 engine.add_document("decision", "cache invalidation decision")
                 engine.add_document("implementation", "implementation detail")
                 engine.add_edge("decision", "implementation", "implemented_by", weight=0.7)
@@ -1105,7 +1105,7 @@ class MCPHttpTest(unittest.IsolatedAsyncioTestCase):
                 listener.bind(("127.0.0.1", 0))
                 port = listener.getsockname()[1]
             process = await asyncio.create_subprocess_exec(
-                sys.executable, "-m", "neuron_graph_rag_mcp", "--http",
+                sys.executable, "-m", "neuron_tickets_library_mcp", "--http",
                 "--database", str(database), "--port", str(port),
                 stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
                 env={**os.environ, TOKEN_ENV: self.TOKEN},
@@ -1145,7 +1145,7 @@ class MCPHttpTest(unittest.IsolatedAsyncioTestCase):
             finally:
                 process.terminate()
                 await asyncio.wait_for(process.communicate(), 15)
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 self.assertGreater(engine.store.count_feedback(), 0)
 
     async def _exercise_clients(self, url, read1, write1) -> None:
@@ -1183,16 +1183,16 @@ class MCPHttpTest(unittest.IsolatedAsyncioTestCase):
     def test_http_requires_token_before_opening_db_and_stdio_stays_available(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "missing-token.sqlite"
-            environment = {key: value for key, value in os.environ.items() if key != TOKEN_ENV}
+            environment = {key: value for key, value in os.environ.items() if key not in (TOKEN_ENV, LEGACY_TOKEN_ENV)}
             result = subprocess.run(
-                [sys.executable, "-m", "neuron_graph_rag_mcp", "--http", "--database", str(database)],
+                [sys.executable, "-m", "neuron_tickets_library_mcp", "--http", "--database", str(database)],
                 env=environment, capture_output=True, text=True, timeout=10, check=False,
             )
             self.assertEqual(result.returncode, 2)
             self.assertIn(TOKEN_ENV, result.stderr)
             self.assertFalse(database.exists())
             stdio = subprocess.run(
-                [sys.executable, "-m", "neuron_graph_rag_mcp", "--help"],
+                [sys.executable, "-m", "neuron_tickets_library_mcp", "--help"],
                 env=environment, capture_output=True, text=True, timeout=10, check=False,
             )
             self.assertEqual(stdio.returncode, 0)
@@ -1201,7 +1201,7 @@ class MCPHttpTest(unittest.IsolatedAsyncioTestCase):
     async def test_cuda_tool_uses_one_retriever_and_keeps_default_search(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "gpu.sqlite"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 engine.add_document("decision", "cache invalidation decision", metadata={"node_provenance": NODE_PROVENANCE})
 
             class FakeRetriever:
@@ -1209,7 +1209,7 @@ class MCPHttpTest(unittest.IsolatedAsyncioTestCase):
                 closed = False
 
                 def search(self, query, nodes, **kwargs):
-                    from neuron_graph_rag.cpu_shortlist_retrieval import CpuShortlistHit, CpuShortlistTrace
+                    from neuron_tickets_library.cpu_shortlist_retrieval import CpuShortlistHit, CpuShortlistTrace
                     self.calls += 1
                     return CpuShortlistTrace(query, (CpuShortlistHit(nodes[0], 1.0, 1, 0.9, ()),),
                                              {"cuda_device": "fake", "model_loads": 1})
@@ -1219,7 +1219,7 @@ class MCPHttpTest(unittest.IsolatedAsyncioTestCase):
 
             retriever = FakeRetriever()
             app = create_http_app(database, cuda_retriever=retriever, bearer_token=self.TOKEN)
-            adapter = app.state.ngr_adapter
+            adapter = app.state.ntl_adapter
             try:
                 params = types.CallToolRequestParams(name="search_cuda_shortlist", arguments={
                     "contract_version": CONTRACT_VERSION, "query": "cache invalidation",
@@ -1245,13 +1245,13 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self) -> None:
         from unittest.mock import patch
-        from neuron_graph_rag_mcp.shared_proxy import _state_dir
+        from neuron_tickets_library_mcp.shared_proxy import _state_dir
 
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.home = Path(temporary.name).resolve()
         environment = {key: value for key, value in os.environ.items()
-                       if not key.startswith(("NGR_", "_NGR_"))}
+                       if not key.startswith(("NTL_", "_NTL_"))}
         environment.update({
             "HOME": str(self.home), "USERPROFILE": str(self.home),
             "HOMEDRIVE": self.home.drive,
@@ -1268,7 +1268,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
         isolated.start()
         self.addCleanup(isolated.stop)
         self.assertEqual(Path.home(), self.home)
-        self.assertEqual(_state_dir(), self.home / ".ngr")
+        self.assertEqual(_state_dir(), self.home / ".ntl")
         _state_dir().mkdir()
         # Exercise the configured-home path, which does not create a legacy alias.
         (_state_dir() / "config.json").write_text("{}\n", encoding="utf-8")
@@ -1278,9 +1278,9 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
             return
         import ctypes
         from ctypes import wintypes
-        from neuron_graph_rag_mcp.shared_proxy import _wait_process_exit
+        from neuron_tickets_library_mcp.shared_proxy import _wait_process_exit
 
-        marker = self.home / ".ngr" / f"shared-local-mcp-{port}.tray.json"
+        marker = self.home / ".ntl" / f"shared-local-mcp-{port}.tray.json"
         try:
             pid = json.loads(marker.read_text(encoding="utf-8"))["pid"]
         except FileNotFoundError:
@@ -1294,7 +1294,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
         user32.FindWindowW.restype = wintypes.HWND
         user32.GetWindowThreadProcessId.argtypes = (wintypes.HWND, ctypes.POINTER(wintypes.DWORD))
         user32.PostMessageW.argtypes = (wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
-        hwnd = user32.FindWindowW(f"NGRSharedMCPTray{port}", None)
+        hwnd = user32.FindWindowW(f"NTLSharedMCPTray{port}", None)
         self.assertTrue(hwnd, "test tray window is missing")
         owner = wintypes.DWORD()
         self.assertTrue(user32.GetWindowThreadProcessId(hwnd, ctypes.byref(owner)))
@@ -1307,7 +1307,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
         from contextlib import redirect_stdout
         from io import StringIO
         from unittest.mock import patch
-        from neuron_graph_rag_mcp import windows_registration
+        from neuron_tickets_library_mcp import windows_registration
 
         arbitrary_secret = "private value\nwith an unknown field name"
         display = StringIO()
@@ -1320,7 +1320,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
                   patch("builtins.input", return_value="n"), redirect_stdout(display)):
                 windows_registration._register("codex")
             self.assertEqual(run.call_count, 1)
-            self.assertEqual(run.call_args.args[0], ["codex.exe", "mcp", "get", "ngr-shared"])
+            self.assertEqual(run.call_args.args[0], ["codex.exe", "mcp", "get", "ntl-shared"])
         self.assertNotIn(arbitrary_secret, display.getvalue())
         self.assertNotIn("unknown field name", display.getvalue())
         self.assertIn("existing", display.getvalue().lower())
@@ -1329,7 +1329,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
         from contextlib import redirect_stdout
         from io import StringIO
         from unittest.mock import patch
-        from neuron_graph_rag_mcp import windows_registration
+        from neuron_tickets_library_mcp import windows_registration
 
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "config.toml"
@@ -1340,8 +1340,8 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
             def fake_run(command: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
                 calls.append(command)
                 if command[2] == "get":
-                    return subprocess.CompletedProcess(command, 1, "", "No MCP server named ngr-shared")
-                backups = list(path.parent.glob("config.toml.ngr-backup-*"))
+                    return subprocess.CompletedProcess(command, 1, "", "No MCP server named ntl-shared")
+                backups = list(path.parent.glob("config.toml.ntl-backup-*"))
                 self.assertEqual(len(backups), 1)
                 self.assertEqual(backups[0].read_bytes(), original)
                 return subprocess.CompletedProcess(command, 0, "", "")
@@ -1362,7 +1362,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
         from io import StringIO
         from types import SimpleNamespace
         from unittest.mock import MagicMock, patch
-        from neuron_graph_rag_mcp import windows_registration
+        from neuron_tickets_library_mcp import windows_registration
 
         key = MagicMock()
         key.__enter__.return_value = object()
@@ -1384,7 +1384,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
         from contextlib import redirect_stdout
         from io import StringIO
         from unittest.mock import patch
-        from neuron_graph_rag_mcp import windows_registration as registration
+        from neuron_tickets_library_mcp import windows_registration as registration
 
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -1395,16 +1395,16 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
             original = '{"mcpServers":{"other":{"command":"private"}}}'
             config.write_text(original, encoding="utf-8")
             user = root / ".claude.json"
-            user.write_text('{"mcpServers":{"ngr-shared":{"command":"old"}}}', encoding="utf-8")
+            user.write_text('{"mcpServers":{"ntl-shared":{"command":"old"}}}', encoding="utf-8")
             backup_root = root / "localappdata"
             calls = []
 
             def fake_run(command, **kwargs):
                 calls.append((command, kwargs))
                 self.assertEqual(kwargs["cwd"], selected)
-                self.assertEqual(len(list(backup_root.rglob(".mcp.json.ngr-backup-*"))), 1)
-                self.assertEqual(list(selected.glob(".mcp.json.ngr-backup-*")), [])
-                config.write_text('{"mcpServers":{"other":{"command":"private"},"ngr-shared":{"command":"NGR.exe","args":["--shared"]}}}', encoding="utf-8")
+                self.assertEqual(len(list(backup_root.rglob(".mcp.json.ntl-backup-*"))), 1)
+                self.assertEqual(list(selected.glob(".mcp.json.ntl-backup-*")), [])
+                config.write_text('{"mcpServers":{"other":{"command":"private"},"ntl-shared":{"command":"NTL.exe","args":["--shared"]}}}', encoding="utf-8")
                 return subprocess.CompletedProcess(command, 0, "secret CLI output", "")
 
             output = StringIO()
@@ -1418,32 +1418,32 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
                 registration._register("claude")
             self.assertEqual(len(calls), 1)
             self.assertEqual(calls[0][0][2:6], ["add", "--scope", "project", "--transport"])
-            self.assertEqual(calls[0][0][-2:], ["${NGR_MCP_EXE}", "--shared"])
+            self.assertEqual(calls[0][0][-2:], ["${NTL_MCP_EXE}", "--shared"])
             self.assertEqual(json.loads(config.read_text(encoding="utf-8"))["mcpServers"]["other"], {"command": "private"})
-            self.assertEqual(list(backup_root.rglob(".mcp.json.ngr-backup-*"))[0].read_text(encoding="utf-8"), original)
+            self.assertEqual(list(backup_root.rglob(".mcp.json.ntl-backup-*"))[0].read_text(encoding="utf-8"), original)
             self.assertFalse((other / ".mcp.json").exists())
-            self.assertIn("ngr-shared", registration._mcp_servers(user))
+            self.assertIn("ntl-shared", registration._mcp_servers(user))
             self.assertNotIn("secret CLI output", output.getvalue())
 
     def test_claude_existing_project_entry_is_not_replaced(self) -> None:
         from unittest.mock import patch
-        from neuron_graph_rag_mcp import windows_registration as registration
+        from neuron_tickets_library_mcp import windows_registration as registration
 
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
             config = project / ".mcp.json"
-            config.write_text('{"mcpServers":{"ngr-shared":{"command":"old"}}}', encoding="utf-8")
+            config.write_text('{"mcpServers":{"ntl-shared":{"command":"old"}}}', encoding="utf-8")
             with (patch.object(registration.shutil, "which", return_value="claude.exe"),
                   patch.object(registration, "_select_claude_project", return_value=project),
                   patch.object(registration.subprocess, "run") as run,
                   patch("builtins.input", return_value="n")):
                 registration._register("claude")
             run.assert_not_called()
-            self.assertEqual(registration._mcp_servers(config)["ngr-shared"], {"command": "old"})
+            self.assertEqual(registration._mcp_servers(config)["ntl-shared"], {"command": "old"})
 
     def test_claude_invalid_project_config_stops_before_write(self) -> None:
         from unittest.mock import patch
-        from neuron_graph_rag_mcp import windows_registration as registration
+        from neuron_tickets_library_mcp import windows_registration as registration
 
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory)
@@ -1461,7 +1461,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
 
     def test_claude_folder_picker_uses_existing_windows_powershell_dependency(self) -> None:
         from unittest.mock import patch
-        from neuron_graph_rag_mcp import windows_registration as registration
+        from neuron_tickets_library_mcp import windows_registration as registration
 
         with tempfile.TemporaryDirectory() as directory:
             result = subprocess.CompletedProcess([], 0, directory, "private diagnostic")
@@ -1473,7 +1473,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
 
     def test_claude_user_scope_removal_requires_successful_project_registration(self) -> None:
         from unittest.mock import patch
-        from neuron_graph_rag_mcp import windows_registration as registration
+        from neuron_tickets_library_mcp import windows_registration as registration
 
         with tempfile.TemporaryDirectory() as directory:
             project = Path(directory) / "project"
@@ -1481,17 +1481,17 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
             config = project / ".mcp.json"
             user = Path(directory) / ".claude.json"
             backup_root = Path(directory) / "localappdata"
-            original = '{"mcpServers":{"ngr-shared":{"command":"old"},"other":{}}}'
+            original = '{"mcpServers":{"ntl-shared":{"command":"old"},"other":{}}}'
             user.write_text(original, encoding="utf-8")
             calls = []
 
             def fake_run(command, **kwargs):
                 calls.append(command)
                 if command[2] == "add":
-                    config.write_text('{"mcpServers":{"ngr-shared":{}}}', encoding="utf-8")
+                    config.write_text('{"mcpServers":{"ntl-shared":{}}}', encoding="utf-8")
                 else:
-                    self.assertEqual(list(user.parent.glob(".claude.json.ngr-backup-*")), [])
-                    self.assertEqual(len(list((backup_root / "Neuron Graph RAG" / "mcp-backups" / "user").glob(".claude.json.ngr-backup-*"))), 1)
+                    self.assertEqual(list(user.parent.glob(".claude.json.ntl-backup-*")), [])
+                    self.assertEqual(len(list((backup_root / "Neuron Tickets Library" / "mcp-backups" / "user").glob(".claude.json.ntl-backup-*"))), 1)
                     user.write_text('{"mcpServers":{"other":{}}}', encoding="utf-8")
                 return subprocess.CompletedProcess(command, 0, "", "")
 
@@ -1503,14 +1503,14 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
                   patch.dict(os.environ, {"LOCALAPPDATA": str(backup_root)}),
                   patch("builtins.input", side_effect=["y", "y"])):
                 registration._register("claude")
-            self.assertEqual(calls[1], ["claude.exe", "mcp", "remove", "ngr-shared", "--scope", "user"])
-            self.assertEqual(list((backup_root / "Neuron Graph RAG" / "mcp-backups" / "user").glob(".claude.json.ngr-backup-*"))[0].read_text(encoding="utf-8"), original)
+            self.assertEqual(calls[1], ["claude.exe", "mcp", "remove", "ntl-shared", "--scope", "user"])
+            self.assertEqual(list((backup_root / "Neuron Tickets Library" / "mcp-backups" / "user").glob(".claude.json.ntl-backup-*"))[0].read_text(encoding="utf-8"), original)
             self.assertTrue(user.is_file())
             self.assertEqual(registration._mcp_servers(user), {"other": {}})
 
     def test_frozen_children_use_the_same_executable(self) -> None:
         from unittest.mock import patch
-        from neuron_graph_rag_mcp.shared_proxy import _entry_command
+        from neuron_tickets_library_mcp.shared_proxy import _entry_command
 
         with patch.object(sys, "frozen", True, create=True):
             self.assertEqual(_entry_command("--http", "--port", "8765"),
@@ -1519,13 +1519,13 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
                              [sys.executable, "--tray-controller"])
         with patch.object(sys, "frozen", False, create=True):
             self.assertEqual(_entry_command("--http"),
-                             [sys.executable, "-m", "neuron_graph_rag_mcp", "--http"])
+                             [sys.executable, "-m", "neuron_tickets_library_mcp", "--http"])
             self.assertEqual(_entry_command("--tray-controller"),
-                             [sys.executable, "-m", "neuron_graph_rag_mcp.tray_controller"])
+                             [sys.executable, "-m", "neuron_tickets_library_mcp.tray_controller"])
 
     @unittest.skipUnless(os.name == "nt", "Windows notification area")
     def test_tray_startup_failure_writes_redacted_diagnostic(self) -> None:
-        from neuron_graph_rag_mcp.shared_proxy import TRAY_CONFIG_ENV, TRAY_LOG_ENV
+        from neuron_tickets_library_mcp.shared_proxy import TRAY_CONFIG_ENV, TRAY_LOG_ENV
 
         with tempfile.TemporaryDirectory() as directory:
             log_path = Path(directory) / "tray.log"
@@ -1533,7 +1533,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
                            TRAY_CONFIG_ENV: '{"cuda_e5_snapshot":"C:\\private\\model",',
                            TRAY_LOG_ENV: str(log_path)}
             failed = subprocess.run(
-                [sys.executable, "-m", "neuron_graph_rag_mcp.tray_controller"],
+                [sys.executable, "-m", "neuron_tickets_library_mcp.tray_controller"],
                 env=environment, capture_output=True, text=True, timeout=10, check=False,
             )
             self.assertEqual(failed.returncode, 1)
@@ -1546,7 +1546,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
     def test_tray_child_exit_reports_log_without_waiting_for_timeout(self) -> None:
         from argparse import Namespace
         from unittest.mock import patch
-        from neuron_graph_rag_mcp import shared_proxy
+        from neuron_tickets_library_mcp import shared_proxy
 
         with tempfile.TemporaryDirectory() as directory:
             args = Namespace(port=54713)
@@ -1559,11 +1559,11 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
                 self.assertLess(time.monotonic() - started, 1)
 
     async def test_two_stdio_clients_start_one_service_and_survive_first_exit(self) -> None:
-        from neuron_graph_rag_mcp.shared_proxy import _state_dir
+        from neuron_tickets_library_mcp.shared_proxy import _state_dir
 
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "shared.sqlite"
-            with NeuronGraphRAG(database) as engine:
+            with NeuronTicketsLibrary(database) as engine:
                 engine.add_document("one", "shared service document")
             with socket.socket() as listener:
                 listener.bind(("127.0.0.1", 0))
@@ -1571,7 +1571,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
             environment = {**os.environ, TOKEN_ENV: self.TOKEN}
             parameters = StdioServerParameters(
                 command=sys.executable,
-                args=["-m", "neuron_graph_rag_mcp", "--shared", "--database", str(database),
+                args=["-m", "neuron_tickets_library_mcp", "--shared", "--database", str(database),
                       "--port", str(port)],
                 env=environment,
             )
@@ -1581,7 +1581,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
                 for attempt in range(10):
                     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
                     try:
-                        connection.request("GET", "/_ngr/identity", headers={"Authorization": f"Bearer {self.TOKEN}"})
+                        connection.request("GET", "/_ntl/identity", headers={"Authorization": f"Bearer {self.TOKEN}"})
                         return json.loads(connection.getresponse().read())["pid"]
                     except OSError:
                         if attempt == 9:
@@ -1593,7 +1593,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
 
             def stop_service() -> subprocess.CompletedProcess[str]:
                 return subprocess.run(
-                    [sys.executable, "-m", "neuron_graph_rag_mcp", "--stop",
+                    [sys.executable, "-m", "neuron_tickets_library_mcp", "--stop",
                      "--database", str(database), "--port", str(port)],
                     env=environment, capture_output=True, text=True, timeout=30, check=False,
                 )
@@ -1654,7 +1654,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(_probe(port, self.TOKEN, database.resolve(), {}))
                 with self.assertRaisesRegex(RuntimeError, "rejected the shared MCP token"):
                     _probe(port, "wrong_token_0123456789abcdef0123456789", database.resolve(), {})
-                with self.assertRaisesRegex(RuntimeError, "different NGR database"):
+                with self.assertRaisesRegex(RuntimeError, "different NTL database"):
                     _probe(port, self.TOKEN, (database.parent / "other.sqlite").resolve(), {})
                 pid = identity_pid()
                 self.assertEqual(pid, first_pid)
@@ -1678,10 +1678,10 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
     @unittest.skipUnless(os.name == "nt", "Windows notification area")
     async def test_tray_stop_latches_until_resume(self) -> None:
         from argparse import Namespace
-        from neuron_graph_rag_mcp.shared_proxy import (
+        from neuron_tickets_library_mcp.shared_proxy import (
             _ensure_service, _paused_path, _state_dir, _wait_process_exit,
         )
-        from neuron_graph_rag_mcp.tray_controller import _exit, _pause, _resume
+        from neuron_tickets_library_mcp.tray_controller import _exit, _pause, _resume
 
         with tempfile.TemporaryDirectory() as directory:
             database = (Path(directory) / "tray.sqlite").resolve()
@@ -1707,7 +1707,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
                 os.kill(tray_pid, 15)
                 self.assertTrue(_wait_process_exit(tray_pid, 5))
                 paused = subprocess.run(
-                    [sys.executable, "-m", "neuron_graph_rag_mcp", "--shared",
+                    [sys.executable, "-m", "neuron_tickets_library_mcp", "--shared",
                      "--database", str(database), "--port", str(port)],
                     env={**os.environ, TOKEN_ENV: self.TOKEN},
                     capture_output=True, text=True, timeout=30, check=False,
@@ -1737,9 +1737,9 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
     def test_missing_token_and_foreign_port_fail_before_database_open(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             database = Path(directory) / "untouched.sqlite"
-            no_token = {key: value for key, value in os.environ.items() if key != TOKEN_ENV}
+            no_token = {key: value for key, value in os.environ.items() if key not in (TOKEN_ENV, LEGACY_TOKEN_ENV)}
             missing = subprocess.run(
-                [sys.executable, "-m", "neuron_graph_rag_mcp", "--shared",
+                [sys.executable, "-m", "neuron_tickets_library_mcp", "--shared",
                  "--database", str(database)],
                 env=no_token, capture_output=True, text=True, timeout=10, check=False,
             )
@@ -1760,7 +1760,7 @@ class MCPSharedProxyTest(unittest.IsolatedAsyncioTestCase):
             thread.start()
             try:
                 occupied = subprocess.run(
-                    [sys.executable, "-m", "neuron_graph_rag_mcp", "--shared",
+                    [sys.executable, "-m", "neuron_tickets_library_mcp", "--shared",
                      "--database", str(database), "--port", str(foreign.server_port)],
                     env={**os.environ, TOKEN_ENV: self.TOKEN},
                     capture_output=True, text=True, timeout=10, check=False,
@@ -1839,12 +1839,12 @@ class TicketMCPTest(unittest.IsolatedAsyncioTestCase):
     async def test_claim_conflict_and_stale_errors_carry_current_state(self) -> None:
         await self.call(self.lin, "write_ticket", action="create", writer="Lin", title="t", body="b")
         claimed = await self.call(
-            self.lin, "write_ticket", action="claim", writer="Lin", ticket_id="NGR-1",
+            self.lin, "write_ticket", action="claim", writer="Lin", ticket_id="NTL-1",
             expected_revision=1,
         )
         self.assertEqual(claimed.structured_content["ticket"]["owner"], "Lin")
         lost = await self.call(
-            self.lay, "write_ticket", action="claim", writer="Lay", ticket_id="NGR-1",
+            self.lay, "write_ticket", action="claim", writer="Lay", ticket_id="NTL-1",
             expected_revision=2,
         )
         self.assertTrue(lost.is_error)
@@ -1854,17 +1854,17 @@ class TicketMCPTest(unittest.IsolatedAsyncioTestCase):
                 "code": "ticket_claimed",
                 "message": "another writer already owns this ticket",
                 "retryable": False,
-                "details": {"ticket_id": "NGR-1", "current_revision": 2, "owner": "Lin"},
+                "details": {"ticket_id": "NTL-1", "current_revision": 2, "owner": "Lin"},
             },
         )
         stale = await self.call(
-            self.lay, "write_ticket", action="update", writer="Lay", ticket_id="NGR-1",
+            self.lay, "write_ticket", action="update", writer="Lay", ticket_id="NTL-1",
             expected_revision=1, body="x",
         )
         self.assertEqual(json.loads(stale.content[0].text)["code"], "stale_revision")
         self.assertTrue(json.loads(stale.content[0].text)["retryable"])
         owner_change = await self.call(
-            self.lay, "write_ticket", action="update", writer="Lay", ticket_id="NGR-1",
+            self.lay, "write_ticket", action="update", writer="Lay", ticket_id="NTL-1",
             expected_revision=2, owner="Lay",
         )
         self.assertEqual(json.loads(owner_change.content[0].text)["code"], "invalid_argument")
@@ -1873,24 +1873,24 @@ class TicketMCPTest(unittest.IsolatedAsyncioTestCase):
         await self.call(self.lin, "write_ticket", action="create", writer="Lin", title="t", body="b")
         await self.call(
             self.lin, "write_ticket", action="create", writer="Lin", title="p", body="q",
-            links=[{"link_type": "supersedes", "target_id": "NGR-1"}],
+            links=[{"link_type": "supersedes", "target_id": "NTL-1"}],
         )
         active = await self.call(
-            self.lay, "write_ticket", action="delete", writer="Lay", ticket_id="NGR-1",
+            self.lay, "write_ticket", action="delete", writer="Lay", ticket_id="NTL-1",
             expected_revision=1, reason="space",
         )
         self.assertEqual(json.loads(active.content[0].text)["code"], "ticket_not_archived")
         await self.call(
-            self.lin, "write_ticket", action="update", writer="Lin", ticket_id="NGR-1",
+            self.lin, "write_ticket", action="update", writer="Lin", ticket_id="NTL-1",
             expected_revision=1, state="archived",
         )
         no_reason = await self.call(
-            self.lay, "write_ticket", action="delete", writer="Lay", ticket_id="NGR-1",
+            self.lay, "write_ticket", action="delete", writer="Lay", ticket_id="NTL-1",
             expected_revision=2,
         )
         self.assertEqual(json.loads(no_reason.content[0].text)["code"], "invalid_argument")
         deleted = await self.call(
-            self.lay, "write_ticket", action="delete", writer="Lay", ticket_id="NGR-1",
+            self.lay, "write_ticket", action="delete", writer="Lay", ticket_id="NTL-1",
             expected_revision=2, reason="space",
         )
         self.assertFalse(deleted.is_error, deleted.content[0].text)
@@ -1898,19 +1898,19 @@ class TicketMCPTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             set(tombstone), {"ticket_id", "deleted", "deleted_at", "deleted_by", "deletion_reason"}
         )
-        opened = await self.call(self.lin, "get_ticket", ticket_id="NGR-1")
+        opened = await self.call(self.lin, "get_ticket", ticket_id="NTL-1")
         self.assertEqual(opened.structured_content["ticket"], tombstone)
         listed = await self.call(self.lin, "list_tickets", state="all")
         self.assertEqual(
-            [row["ticket_id"] for row in listed.structured_content["tickets"]], ["NGR-2"]
+            [row["ticket_id"] for row in listed.structured_content["tickets"]], ["NTL-2"]
         )
-        pointer = await self.call(self.lin, "get_ticket", ticket_id="NGR-2")
+        pointer = await self.call(self.lin, "get_ticket", ticket_id="NTL-2")
         self.assertEqual(
             pointer.structured_content["ticket"]["links"],
-            [{"link_type": "supersedes", "target_id": "NGR-1", "deleted": True}],
+            [{"link_type": "supersedes", "target_id": "NTL-1", "deleted": True}],
         )
         again = await self.call(
-            self.lin, "write_ticket", action="claim", writer="Lin", ticket_id="NGR-1",
+            self.lin, "write_ticket", action="claim", writer="Lin", ticket_id="NTL-1",
             expected_revision=2,
         )
         self.assertEqual(json.loads(again.content[0].text)["code"], "ticket_deleted")
@@ -1925,26 +1925,26 @@ class TicketMCPTest(unittest.IsolatedAsyncioTestCase):
         await self.call(self.lin, "write_ticket", action="create", writer="Lin", title="a", body="b")
         await self.call(
             self.lin, "write_ticket", action="create", writer="Lin", title="c", body="d",
-            links=[{"link_type": "depends_on", "target_id": "NGR-1"}],
+            links=[{"link_type": "depends_on", "target_id": "NTL-1"}],
         )
         before = self._state()
         calls = (
             ("list_tickets", {}),
             ("list_tickets", {"state": "all", "sort": "relevance", "query": "a"}),
             ("list_tickets", {"sort": "relevance"}),
-            ("get_ticket", {"ticket_id": "NGR-2"}),
-            ("get_ticket", {"ticket_id": "NGR-9"}),
-            ("traverse_tickets", {"ticket_id": "NGR-2", "max_hops": 2}),
-            ("traverse_tickets", {"ticket_id": "NGR-2", "unknown": 1}),
+            ("get_ticket", {"ticket_id": "NTL-2"}),
+            ("get_ticket", {"ticket_id": "NTL-9"}),
+            ("traverse_tickets", {"ticket_id": "NTL-2", "max_hops": 2}),
+            ("traverse_tickets", {"ticket_id": "NTL-2", "unknown": 1}),
         )
         for name, arguments in calls:
             await self.call(self.lay, name, **arguments)
         self.assertEqual(self._state(), before)
-        traversed = await self.call(self.lay, "traverse_tickets", ticket_id="NGR-2")
-        self.assertEqual(traversed.structured_content["results"][0]["path"], ["NGR-2 depends_on NGR-1"])
+        traversed = await self.call(self.lay, "traverse_tickets", ticket_id="NTL-2")
+        self.assertEqual(traversed.structured_content["results"][0]["path"], ["NTL-2 depends_on NTL-1"])
         unknown = await self.call(self.lin, "write_ticket", action="create", writer="Lin", title="a", body="b", extra=1)
         self.assertEqual(json.loads(unknown.content[0].text)["code"], "invalid_argument")
-        missing = await self.call(self.lin, "get_ticket", ticket_id="NGR-9")
+        missing = await self.call(self.lin, "get_ticket", ticket_id="NTL-9")
         self.assertEqual(json.loads(missing.content[0].text)["code"], "ticket_not_found")
         self.assertEqual(self._state(), before)
 

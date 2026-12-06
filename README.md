@@ -1,7 +1,7 @@
-<img width="627" height="512" alt="ネオン輝くニューロングラフ・ロゴ" src="https://github.com/user-attachments/assets/04930bad-f493-4b55-a450-e6f57f74b962" />
+<img width="627" height="512" alt="Neuron Tickets Library" src="docs/assets/ntl-readme.png" />
 
 ##
-Neuron Graph RAG は、ハイブリッド検索を入口にし、型付き知識グラフへ活性を伝播し、実際に利用されて成功した経路だけを強化する、観測可能な RAG エンジンです。
+Neuron Tickets Library は、ハイブリッド検索を入口にし、型付き知識グラフへ活性を伝播し、実際に利用されて成功した経路だけを強化する、観測可能な RAG エンジンです。
 
 この MVP は次の縦切りを一つのローカル実行で成立させます。
 
@@ -75,35 +75,45 @@ uv run --python 3.11 --with-editable . python -m unittest discover -s tests -v
 optional MCP server は database path を次の優先順位で解決します。
 
 1. `--database <path>`
-2. `NGR_DATABASE`
-3. `~/.ngr/config.json` の `database`
-4. `~/.ngr/db/knowledge.db`
+2. `NTL_DATABASE`
+3. `~/.ntl/config.json` の `database`
+4. `~/.ntl/db/knowledge.db`
 
-明示 path と環境変数では `~` を展開し、設定ファイルの相対 path は `~/.ngr` を基準に解決します。旧 `~/.ngrdb/knowledge.db` が存在して未移行の場合、既定 path への解決は拒否されます。全 NGR client と旧トレイを停止してから `python -m neuron_graph_rag_mcp --migrate-home --confirm-stopped` を実行してください。詳細は [shared home 仕様](docs/specifications/shared-home.md) を参照してください。
+明示 path と環境変数では `~` を展開し、設定ファイルの相対 path は `~/.ntl` を基準に解決します。旧 `~/.ngrdb/knowledge.db` が存在して未移行の場合、既定 path への解決は拒否されます。全 NTL client と旧トレイを停止してから `python -m neuron_tickets_library_mcp --migrate-home --confirm-stopped` を実行してください。詳細は [shared home 仕様](docs/specifications/shared-home.md) を参照してください。
 
-したがって、同じ端末・同じユーザーで動く複数の AI client は、client 固有 directory ではなく user-owned な既定 database を共有できます。明示 path は従来どおり利用でき、core library の `NeuronGraphRAG()` と `SQLiteStore()` は引き続き `:memory:` が既定です。file-backed database は WAL と 5 秒の bounded busy timeout を使い、local process 間の read/write contention を SQLite transaction で直列化します。network drive、cloud sync、remote deployment はこの保証範囲に含みません。
+したがって、同じ端末・同じユーザーで動く複数の AI client は、client 固有 directory ではなく user-owned な既定 database を共有できます。明示 path は従来どおり利用でき、core library の `NeuronTicketsLibrary()` と `SQLiteStore()` は引き続き `:memory:` が既定です。file-backed database は WAL と 5 秒の bounded busy timeout を使い、local process 間の read/write contention を SQLite transaction で直列化します。network drive、cloud sync、remote deployment はこの保証範囲に含みません。
 
 別の場所にある既存 database は自動移動しません。旧 `~/.ngrdb` の移行には上記の `--migrate-home` を使います。それ以外の source は、destination と backup を明示し、既存 output を上書きしない一回性 migration でコピーできます。
 
 ```powershell
 python tools/migrate_database.py `
   --source C:\path\to\existing\knowledge.db `
-  --destination ~/.ngr/db/knowledge.db `
+  --destination ~/.ntl/db/knowledge.db `
   --backup C:\path\to\backups\knowledge.before-shared-home.db
 ```
 
 migration は source の integrity を確認し、SQLite backup API で backup と destination を作成して両方を再検証します。既存 destination または backup がある場合は、何も上書きせず停止します。
 
+## 名前の変更（Neuron Graph RAG から）
+
+v0.5.0 で名前を Neuron Graph RAG（NGR）から Neuron Tickets Library（NTL）に変えました。コマンドは `ntlib` / `ntlib-mcp`（正式名 `neuron-tickets-library` / `neuron-tickets-library-mcp`）、Python package は `neuron_tickets_library` / `neuron_tickets_library_mcp` です。旧名からの移行は次のとおりです。
+
+- データの場所 `~/.ngr` は `~/.ntl` へ一度だけ移ります。共有 MCP（`--shared`）などの起動時に、旧 NGR の client とトレイが止まっていれば自動で移り、動いていれば停止を求めて止まります。`--migrate-home --confirm-stopped` でも移せます。
+- 環境変数は `NTL_*` です。移行期間は `NTL_*` が無いときに旧 `NGR_*` も読みます。
+- MCP サーバー名は `ntl-shared` です。`--configure-clients` は旧 `ngr-shared` の登録をバックアップしてから `ntl-shared` に置き換えます。
+- チケット ID は `NTL-<n>` です。既存 database の `NGR-<n>` 参照は最初に開いたときに一度だけ書き換わり、移行期間は `NGR-<n>` でも引けます。
+- 契約文字列は `ntl.` / `ntl-` で始まる名前になりました。旧 `ngr.mcp.feedback/v1` と `ngr-judgment-graph/v1`・`/v2` も受け付けます。
+
 ## Vertical slice demo
 
 ```bash
-python -m neuron_graph_rag demo
+ntlib demo
 ```
 
 永続化結果も確認する場合:
 
 ```bash
-python -m neuron_graph_rag demo --db demo.db
+ntlib demo --db demo.db
 ```
 
 JSON 出力には次が含まれます。
@@ -121,13 +131,13 @@ Li+ の Knowledge 層 Tier 2（エージェント間で共有するローカル�
 
 ```bash
 # 消える node を確かめる（削除しない）
-python -m neuron_graph_rag expire-nodes --older-than-days 90 --dry-run
+ntlib expire-nodes --older-than-days 90 --dry-run
 
 # 実際に消す
-python -m neuron_graph_rag expire-nodes --older-than-days 90 --database ~/.ngr/db/knowledge.db
+ntlib expire-nodes --older-than-days 90 --database ~/.ntl/db/knowledge.db
 ```
 
-`--database` を省くと、MCP server と同じく `NGR_DATABASE`、設定ファイル、shared database home の順で解決します。存在しない database は作らずにエラーにします。
+`--database` を省くと、MCP server と同じく `NTL_DATABASE`、設定ファイル、shared database home の順で解決します。存在しない database は作らずにエラーにします。
 
 - 期限は `last_used_at` から数えます。一度も利用されていない node は `created_at` から数えます。
 - `last_used_at` が進むのは、成功した利用を記録したときだけです（`record_success`、`record_source_use` の `used`、soft-start / evidence quorum の success feedback。confirmed-only でも `used` で進みます）。検索に当たっただけでは進みません。古い時刻の feedback で巻き戻ることもありません。
@@ -141,7 +151,7 @@ python -m neuron_graph_rag expire-nodes --older-than-days 90 --database ~/.ngr/d
 ## Minimal eval
 
 ```bash
-python -m neuron_graph_rag eval
+ntlib eval
 ```
 
 同じ 5 文書 corpus と 3 query に対して、次を比較します。
@@ -162,7 +172,7 @@ python -m neuron_graph_rag eval
 `tests/fixtures/d1_liplus_benchmark.json` と `.gold.json` は、12 wiki node の connected fixture と、結果を見る前に固定した 12 query（direct lookup / relation / negative control 各4件）です。
 
 ```bash
-python -m neuron_graph_rag benchmark \
+ntlib benchmark \
   --fixture tests/fixtures/d1_liplus_benchmark.json \
   --gold tests/fixtures/d1_liplus_benchmark.gold.json
 ```
@@ -174,9 +184,9 @@ python -m neuron_graph_rag benchmark \
 ## Public API
 
 ```python
-from neuron_graph_rag import NeuronGraphRAG
+from neuron_tickets_library import NeuronTicketsLibrary
 
-with NeuronGraphRAG("knowledge.db") as rag:
+with NeuronTicketsLibrary("knowledge.db") as rag:
     rag.add_document(
         "decision-17",
         "Decision D17 accepted five retry attempts.",
@@ -213,7 +223,7 @@ GitHub の最小 read-only adapter 候補は、coreへGitHub clientを持ち込�
 def my_encoder(text: str) -> list[float]:
     ...
 
-rag = NeuronGraphRAG("knowledge.db", dense_encoder=my_encoder)
+rag = NeuronTicketsLibrary("knowledge.db", dense_encoder=my_encoder)
 ```
 
 同じ encoder 呼び出し内で常に同じ次元数を返す必要があります。
@@ -224,21 +234,21 @@ local SQLite database を MCP 対応 AI へ接続する optional adapter は、�
 
 ```bash
 pip install -e '.[mcp]'
-neuron-graph-rag-mcp --database /absolute/path/to/knowledge.db
+ntlib-mcp --database /absolute/path/to/knowledge.db
 ```
 
-同じ adapter は SQLite 正本の判断を読む専用 tool `search_judgments`、`get_judgment`、`traverse_judgments` も公開します。これらは通常 `search` と異なり retrieval trace、activation、feedback を保存せず、read-only です。例えば `search_judgments` の `repository` には `liplus-language` や `neuron-graph-rag` の namespace を指定でき、archived judgment は `include_archived=true` を明示した時だけ検索・探索対象に入ります。接続先は workspace 固有 path を commit せず、上記の `/absolute/path/to/knowledge.db` を各 client の絶対 path へ置き換えます。
+同じ adapter は SQLite 正本の判断を読む専用 tool `search_judgments`、`get_judgment`、`traverse_judgments` も公開します。これらは通常 `search` と異なり retrieval trace、activation、feedback を保存せず、read-only です。例えば `search_judgments` の `repository` には `liplus-language` や `neuron-graph-rag`（改名前に記録された namespace）の namespace を指定でき、archived judgment は `include_archived=true` を明示した時だけ検索・探索対象に入ります。接続先は workspace 固有 path を commit せず、上記の `/absolute/path/to/knowledge.db` を各 client の絶対 path へ置き換えます。
 
-上の例は直接 stdio です。`neuron-graph-rag-mcp --http` は既定で `http://127.0.0.1:8765/mcp/` に bind し、32 文字以上の非公開 base64url token を環境変数 `NGR_MCP_HTTP_BEARER_TOKEN` に要求します。HTTP client は `Authorization: Bearer <token>` を送ります。`--shared` は同じ token を使って共有 HTTP サービスへ stdio を中継します。token の管理は利用者の責任です。詳細は [共有ローカル MCP 仕様](docs/specifications/shared-local-mcp.md) を参照してください。Wiki 自動生成、共有フォルダ同期、remote / on-prem 配置は含みません。
+上の例は直接 stdio です。`ntlib-mcp --http` は既定で `http://127.0.0.1:8765/mcp/` に bind し、32 文字以上の非公開 base64url token を環境変数 `NTL_MCP_HTTP_BEARER_TOKEN` に要求します。HTTP client は `Authorization: Bearer <token>` を送ります。`--shared` は同じ token を使って共有 HTTP サービスへ stdio を中継します。token の管理は利用者の責任です。詳細は [共有ローカル MCP 仕様](docs/specifications/shared-local-mcp.md) を参照してください。Wiki 自動生成、共有フォルダ同期、remote / on-prem 配置は含みません。
 
 [共有ローカル MCP の要求仕様](docs/requirements/shared-local-mcp.md)で、動作の合格条件と確認方法を参照できます。
 
-同じ adapter は、同じ PC のセッションが共有するチケット（`NGR-<n>`）を扱う `write_ticket`、`list_tickets`、`get_ticket`、`traverse_tickets` も公開します。一覧は本文なしの目録を20件ずつ返し、本文は `get_ticket` で一件ずつ開きます。詳細は[共有チケット型ナレッジベースの要求仕様](docs/requirements/shared-ticket-knowledge-base.md)を参照してください。
+同じ adapter は、同じ PC のセッションが共有するチケット（`NTL-<n>`）を扱う `write_ticket`、`list_tickets`、`get_ticket`、`traverse_tickets` も公開します。一覧は本文なしの目録を20件ずつ返し、本文は `get_ticket` で一件ずつ開きます。詳細は[共有チケット型ナレッジベースの要求仕様](docs/requirements/shared-ticket-knowledge-base.md)を参照してください。
 
 To opt one local stdio server into the evaluated stabilization settings, pass both feedback options explicitly:
 
 ```bash
-neuron-graph-rag-mcp \
+ntlib-mcp \
   --database /absolute/path/to/knowledge.db \
   --relation-feedback-evidence-quorum 3 \
   --sibling-feedback-normalization 1.0
@@ -249,7 +259,7 @@ The CLI defaults remain quorum `1` and sibling normalization `0.0`. Invalid valu
 confirmed outcome を唯一の正の trigger とする diminishing candidate も process 単位で明示 opt-in できます。flag と decay ratio は必ず組にし、既存の q3/s1 設定と default は変更しません。
 
 ```bash
-neuron-graph-rag-mcp \
+ntlib-mcp \
   --database /absolute/path/to/knowledge.db \
   --confirmed-outcome-reinforcement \
   --confirmation-decay-ratio 0.5 \
@@ -261,8 +271,8 @@ neuron-graph-rag-mcp \
 ```json
 {
   "mcpServers": {
-    "neuron-graph-rag": {
-      "command": "neuron-graph-rag-mcp",
+    "neuron-tickets-library": {
+      "command": "ntlib-mcp",
       "args": [
         "--database", "/absolute/path/to/knowledge.db",
         "--relation-feedback-evidence-quorum", "3",
@@ -299,7 +309,7 @@ rag.record_success(channels.relation.trace_id, ["related-node"])
 
 callerは両laneを検査し、下流判断で実際に使用したlaneの`trace_id`と`node_id`をfeedbackへ渡します。channel文字列を後から自己申告せず、保存済みtrace provenanceがreinforcement有無を決めます。
 
-Evidence-gated local feedback reinforcementは、credited edgeごとに異なるsuccess traceを永続evidenceとして数え、設定quorum到達後だけ既存bounded updateを一回ずつ適用するopt-in candidateです。`neuron_graph_rag.evidence_feedback` のclassから明示的に利用し、package rootと`.engine`のlegacy class identityは変更しません。既定quorumは`1`で現行動作を保ち、`2`以上では到達前のweightとsame-source siblingを変更しません。core / MCP receiptはcount、quorum、activationを返します。詳細は[Evidence-gated local feedback reinforcement](docs/evidence-gated-local-feedback-reinforcement.md)を参照してください。
+Evidence-gated local feedback reinforcementは、credited edgeごとに異なるsuccess traceを永続evidenceとして数え、設定quorum到達後だけ既存bounded updateを一回ずつ適用するopt-in candidateです。`neuron_tickets_library.evidence_feedback` のclassから明示的に利用し、package rootと`.engine`のlegacy class identityは変更しません。既定quorumは`1`で現行動作を保ち、`2`以上では到達前のweightとsame-source siblingを変更しません。core / MCP receiptはcount、quorum、activationを返します。詳細は[Evidence-gated local feedback reinforcement](docs/evidence-gated-local-feedback-reinforcement.md)を参照してください。
 
 Confirmed-outcome feedback reinforcementは、同じ candidate class の `confirmed_outcome_reinforcement=True` と明示 `confirmation_decay_ratio` で有効にします。`used` は履歴だけを保存し、relation trace 上で used となった node の一意な credited path を、独立 `confirmed` outcome ごとに減衰強化します。count、multiplier、actual delta、credited path は core / MCP receipt で同じ形に写され、SQLite restart 後も継続します。mechanics は default 採用や q3/s1 との優位性を主張しません。詳細は[Confirmed-outcome feedback reinforcement](docs/confirmed-outcome-feedback-reinforcement.md)を参照してください。
 
@@ -350,7 +360,7 @@ Outcome-driven feedback deactivationは、soft-startへ `outcome_driven_feedback
 rag.add_document("decision-311", "共有ノードの根拠", metadata={
     "node_provenance": {
         "writer": "Luna",
-        "source_refs": ["https://github.com/Liplus-Project/neuron-graph-rag/issues/311"],
+        "source_refs": ["https://github.com/Liplus-Project/neuron-tickets-library/issues/311"],
     },
 })
 ```

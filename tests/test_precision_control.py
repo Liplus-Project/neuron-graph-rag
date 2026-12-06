@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import unittest
 
-from neuron_graph_rag import EngineConfig, NeuronGraphRAG, PrecisionControl
-from neuron_graph_rag.models import ActivationPath, DocumentNode, PathStep, SearchHit
-from neuron_graph_rag.precision_control import apply_precision_control
+from neuron_tickets_library import EngineConfig, NeuronTicketsLibrary, PrecisionControl
+from neuron_tickets_library.models import ActivationPath, DocumentNode, PathStep, SearchHit
+from neuron_tickets_library.precision_control import apply_precision_control
 
 
 class PrecisionControlMechanicsTest(unittest.TestCase):
-    def _engine(self, control: PrecisionControl | None = None) -> NeuronGraphRAG:
-        engine = NeuronGraphRAG(
+    def _engine(self, control: PrecisionControl | None = None) -> NeuronTicketsLibrary:
+        engine = NeuronTicketsLibrary(
             config=EngineConfig(
                 sparse_weight=1.0,
                 dense_weight=0.0,

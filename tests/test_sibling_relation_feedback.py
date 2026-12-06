@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from neuron_graph_rag import EngineConfig, NeuronGraphRAG
+from neuron_tickets_library import EngineConfig, NeuronTicketsLibrary
 
 
 def _config() -> EngineConfig:
@@ -24,7 +24,7 @@ def _default_config() -> EngineConfig:
     )
 
 
-def _populate(engine: NeuronGraphRAG) -> None:
+def _populate(engine: NeuronTicketsLibrary) -> None:
     engine.add_document("source", "alpha lexical source")
     engine.add_document("target", "distant relation target")
     engine.add_document("other", "unrelated sibling")
@@ -34,7 +34,7 @@ def _populate(engine: NeuronGraphRAG) -> None:
 
 class SiblingRelationFeedbackTest(unittest.TestCase):
     def test_default_relation_feedback_keeps_uncredited_siblings_unchanged(self) -> None:
-        with NeuronGraphRAG(config=_default_config()) as engine:
+        with NeuronTicketsLibrary(config=_default_config()) as engine:
             _populate(engine)
             result = engine.search_channels("alpha", limit=3, now=1_000.0)
             sibling_before = engine.store.edge("source", "other", "mentions")
@@ -50,7 +50,7 @@ class SiblingRelationFeedbackTest(unittest.TestCase):
             )
 
     def test_relation_feedback_normalizes_only_uncredited_siblings(self) -> None:
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             engine.add_document("separate-source", "unrelated source")
             engine.add_document("separate-target", "unrelated target")
@@ -89,7 +89,7 @@ class SiblingRelationFeedbackTest(unittest.TestCase):
             self.assertEqual(repeated.relation.hits[0].node.node_id, "target")
 
     def test_multiple_credited_edges_are_not_normalized_as_siblings(self) -> None:
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             engine.add_document("also-credited", "another relation target")
             engine.add_edge("source", "also-credited", "mentions", weight=0.4)
@@ -121,7 +121,7 @@ class SiblingRelationFeedbackTest(unittest.TestCase):
             )
 
     def test_opt_in_feedback_keeps_direct_source_result_first(self) -> None:
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             direct_before = engine.search("alpha", limit=3, now=1_000.0)
             relation = engine.search_channels("alpha", limit=3, now=1_001.0)
@@ -138,7 +138,7 @@ class SiblingRelationFeedbackTest(unittest.TestCase):
             )
 
     def test_lexical_and_zero_hop_feedback_do_not_normalize_siblings(self) -> None:
-        with NeuronGraphRAG(config=_config()) as engine:
+        with NeuronTicketsLibrary(config=_config()) as engine:
             _populate(engine)
             result = engine.search_channels("alpha", limit=3, now=1_000.0)
             sibling_before = engine.store.edge("source", "other", "mentions")
